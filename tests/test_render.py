@@ -51,6 +51,23 @@ class Hulls(unittest.TestCase):
         self.assertGreater((box[2] - box[0]) / (box[3] - box[1]), 4.0)       # long and thin
 
 
+class BodyLooks(unittest.TestCase):
+    def test_looks_come_from_the_looks_file_with_a_default_for_the_rest(self):
+        self.assertEqual(shot.body_look(REPO, "cornelius_system", "cornelius_gamma", "planet")["style"], "banded")
+        self.assertEqual(shot.body_look(REPO, "solar_system", "earth", "planet")["style"], "earthlike")
+        a, b = (shot.body_look(REPO, "cornelius_system", x, "planet") for x in ("cornelius_alpha", "cornelius_beta"))
+        self.assertEqual(a["style"], "banded")                       # an unlisted planet: banded, in its own colours
+        self.assertNotEqual(a["colours"], b["colours"])
+        self.assertEqual(shot.body_look(REPO, "cornelius_system", "secundus", "moon")["style"], "rocky")
+        self.assertEqual(shot.body_look(REPO, "no_such_system", "x", "moon")["style"], "rocky")
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "systems").mkdir()
+            (Path(d) / "systems" / "s.looks.yaml").write_text("a: {style: stripes}\nb: {style: texture, texture: none.png}\n")
+            for body in ("a", "b"):
+                with self.assertRaises(ValueError):
+                    shot.body_look(d, "s", body, "planet")
+
+
 class Shot(unittest.TestCase):
     def test_shot_follows_the_target_and_keeps_true_separations(self):
         with tempfile.TemporaryDirectory() as d:

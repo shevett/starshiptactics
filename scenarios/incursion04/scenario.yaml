@@ -1,0 +1,62 @@
+# Three Majestics drop out of hyperspace at rest, just outside the hyper limit of Cornelius, bows in-system, and run in
+# on Cornelius Gamma, where four Reliants are on guard. A variant of incursion03 in a fictional system.
+# Blue uses the cautious_defender profile: hold orbit, sortie against closing hostiles, but withdraw to the hyper limit
+# if outweighed and the safe window to escape is closing. See docs/MISSIONS.md.
+scenario:
+  id: incursion04
+  # title and summary: what the public site's landing page says about this run (python3 -m simulator publish)
+  title: Incursion at Cornelius
+  summary: >-
+    Three Majestic-class raiders drop out of hyperspace at the edge of the Cornelius system and run in on Cornelius
+    Gamma, where four Reliants stand picket.
+  system: cornelius_system
+  random_seed: 62241
+  time_step_s: 1.0
+  duration_s: 28800
+  snapshot_interval_s: 10
+  orbital_phase_strategy: random
+  sensors:
+    detection_range_km: 10000000     # PLACEHOLDER (see docs/OPEN_QUESTIONS.md)
+  orbital_phase_deg:
+    cornelius_gamma: 0
+
+factions:
+  - id: red
+  - id: blue
+
+units:
+  - group: red_raiders
+    faction: red
+    class: majestic
+    count: 3
+    position_km: {x: 381000000, y: 2000000, z: 0}      # just outside the hyper limit, on Cornelius Gamma's side of the star
+    velocity_km_s: {x: 0, y: 0, z: 0}                  # at rest
+    orientation:
+      forward_vector: [-1, 0, 0]                       # bows in-system
+    formation:
+      type: line_abreast
+      spacing_km: 400
+      offsets_km: [[0, 0, 0], [0, 0, 100], [0, 0, 0]]     # per ship, added to its slot: the middle ship rides 100 km high
+    # drops out of hyperspace here, at rest, as the scenario opens; stagger_s: seconds after the first ship, per ship.
+    # hold_s: seconds each ship drifts after its own arrival (no wedge yet) before it gets under way. The sails are gone
+    # by about T+7 s; the ships then sit for a beat and move out one after another, at T+10, T+11 and T+12 s.
+    arrival: {type: hyper_translation, time_s: 0, stagger_s: [0, 2, 1], hold_s: [10, 9, 11]}
+    mission:
+      profile: aggressive_transit
+      objective: {type: transit_to_orbit, body: cornelius_gamma, altitude_km: 30000}
+    engagement: {mode: fire_at_will, missile: standard_nuclear}
+
+  - group: blue_picket
+    faction: blue
+    class: reliant
+    count: 4
+    orbit: {body: cornelius_gamma, altitude_km: 20000, spacing_km: 500}
+    mission:
+      profile: cautious_defender
+      objective: {type: transit_to_orbit, body: cornelius_gamma, altitude_km: 20000}   # i.e. stay where it is
+      profile_params: {force_ratio: 2.5, escape_margin_s: 900}
+    engagement: {mode: fire_at_will, missile: standard_nuclear}
+
+termination:
+  - type: duration_reached
+  - type: all_objectives_complete   # battle over: survivors have settled (hulks and departed ships do not count)

@@ -6,6 +6,7 @@ Objects are posed directly for each frame (no keyframes), then the frame is rend
 """
 import json
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -71,6 +72,91 @@ def material(name, base=None, emission=None, strength=0.0, by_object=False, text
         nt.links.new(clear.outputs[0], pick.inputs[1])
         nt.links.new(bsdf.outputs[0], pick.inputs[2])
         nt.links.new(pick.outputs[0], out.inputs["Surface"])
+    return m
+
+
+def body_material(name, look):
+    """Surface of a planet or moon (see body_look in shot.py). The poles are along the scene's z axis.
+    banded: soft bands of look["colours"] by latitude, their edges stirred by noise.  earthlike: seas, land, ice caps
+    and cloud from noise.  rocky: one mottled colour.  plain: one flat colour.  texture: an image wrapped round it."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 0.9
+    bsdf.inputs["Metallic"].default_value = 0.0
+    style = look.get("style", "plain")
+
+    def N(kind, op=None, **vals):
+        n = nt.nodes.new(kind)
+        if op:
+            n.operation = op
+        for k, v in vals.items():
+            n.inputs[k].default_value = v
+        return n
+
+    def ramp(src, stops):                                    # stops: (position, rgb), in order
+        r = N("ShaderNodeValToRGB")
+        el = r.color_ramp.elements
+        while len(el) < len(stops):
+            el.new(0.5)
+        for e, (pos, rgb) in zip(el, stops):
+            e.position, e.color = pos, (*rgb, 1.0)
+        nt.links.new(src, r.inputs[0])
+        return r.outputs[0]
+
+    def noise(scale, detail, rough=0.55):
+        n = N("ShaderNodeTexNoise", Scale=scale, Detail=detail, Roughness=rough)
+        nt.links.new(tc.outputs["Object"], n.inputs["Vector"])
+        return n.outputs[0]
+
+    def mix(fac, a, b):                                      # a where fac is 0, b where it is 1
+        x = N("ShaderNodeMix")
+        x.data_type = "RGBA"
+        for k, v in (("Factor", fac), ("A", a), ("B", b)):
+            nt.links.new(v, x.inputs[k])
+        return x.outputs["Result"]
+
+    tc, sep = N("ShaderNodeTexCoord"), N("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    dim = lambda rgb: [0.35 * c for c in rgb]             # full sunlight is strong: colours as written would wash out to white
+    base = dim(look.get("colour") or [0.7, 0.7, 0.7])
+    if style == "texture":
+        tex = N("ShaderNodeTexImage")
+        tex.image = bpy.data.images.load(look["texture"])
+        colour = tex.outputs["Color"]
+    elif style == "banded":
+        cols = [dim(c) for c in look["colours"]] if look.get("colours") else [base, [0.5 * c for c in base]]
+        n = max(int(look.get("bands", 11)), 2)
+        lat = N("ShaderNodeMath", "MULTIPLY_ADD")            # latitude 0..1 from pole to pole, stirred a little
+        lat.inputs[1].default_value, lat.inputs[2].default_value = 0.5, 0.5 - 0.5 * float(look.get("turbulence", 0.07))
+        stir = N("ShaderNodeMath", "MULTIPLY_ADD")
+        stir.inputs[1].default_value = float(look.get("turbulence", 0.07))
+        nt.links.new(noise(2.5, 5.0), stir.inputs[0])
+        nt.links.new(sep.outputs["Z"], lat.inputs[0])
+        nt.links.new(lat.outputs[0], stir.inputs[2])
+        rnd = random.Random(name)
+        colour = ramp(stir.outputs[0], [(min(1.0, max(0.0, (i + rnd.uniform(-0.25, 0.25)) / (n - 1))), cols[i % len(cols)]) for i in range(n)])
+    elif style == "earthlike":
+        land = ramp(noise(2.0, 9.0, 0.6), [(0.0, (0.01, 0.04, 0.16)), (0.50, (0.02, 0.09, 0.26)), (0.535, (0.04, 0.2, 0.33)),
+                                           (0.55, (0.07, 0.2, 0.05)), (0.63, (0.3, 0.26, 0.13)), (0.8, (0.28, 0.2, 0.14))])
+        polar = N("ShaderNodeMath", "ABSOLUTE")
+        nt.links.new(sep.outputs["Z"], polar.inputs[0])
+        cap = N("ShaderNodeMath", "MULTIPLY_ADD")              # |z| pushed about by noise, so the edge of the ice is ragged
+        cap.inputs[1].default_value = 0.25
+        nt.links.new(noise(6.0, 6.0), cap.inputs[0])
+        nt.links.new(polar.outputs[0], cap.inputs[2])
+        white = N("ShaderNodeRGB")
+        white.outputs[0].default_value = (0.9, 0.92, 0.95, 1.0)
+        iced = mix(ramp(cap.outputs[0], [(1.02, (0, 0, 0)), (1.06, (1, 1, 1))]), land, white.outputs[0])
+        colour = mix(ramp(noise(3.5, 10.0, 0.65), [(0.52, (0, 0, 0)), (0.72, (0.85, 0.85, 0.85))]), iced, white.outputs[0])
+    elif style == "rocky":
+        colour = ramp(noise(5.0, 8.0, 0.6), [(0.3, [0.55 * c for c in base]), (0.7, [min(1.0, 1.15 * c) for c in base])])
+    else:
+        rgb = N("ShaderNodeRGB")
+        rgb.outputs[0].default_value = (*base, 1.0)
+        colour = rgb.outputs[0]
+    nt.links.new(colour, bsdf.inputs["Base Color"])
     return m
 
 
@@ -258,53 +344,38 @@ def sail():
     return m
 
 
-def wedge():
-    """Material of an impeller wedge's planes and sidewalls (see wedge_mesh): violet and blue light in wisps that run
-    along the hull, a little brighter where a panel is seen edge-on. Object property "flow" slides the wisps aft; colour
-    alpha = brightness; the mesh's "gain" attribute fades each panel out at its edges and dims the sidewalls."""
-    m = bpy.data.materials.new("wedge")
+WEDGE_SMOKE = 0.12          # brightness of the wedge's grey smoke
+WEDGE_RIPPLES = 3.0        # ripples across the width of a wedge, in the bending of the stars behind it
+WEDGE_WARP = 12.0          # how far the stars behind a wedge are pushed about, in pixels of a 1280-wide frame, at most
+WEDGE_DRIFT = 0.12         # how fast the smoke and the ripples slide aft, in wedge widths per unit of "flow"
+
+
+def _wedge_nodes(name):
+    """What both wedge materials share: the nodes, a noise-coordinate maker, and the wedge's strength at each point
+    (the mesh's "gain", which fades a panel out at its edges, times the object's colour alpha, which is its power)."""
+    m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     nt.nodes.clear()
     N = lambda kind, op=None: (lambda n: (setattr(n, "operation", op) if op else None, n)[1])(nt.nodes.new(kind))
     L = nt.links.new
     out, em, clear, add = N("ShaderNodeOutputMaterial"), N("ShaderNodeEmission"), N("ShaderNodeBsdfTransparent"), N("ShaderNodeAddShader")
-    tc, sep, info, lw, flow = N("ShaderNodeTexCoord"), N("ShaderNodeSeparateXYZ"), N("ShaderNodeObjectInfo"), N("ShaderNodeLayerWeight"), N("ShaderNodeAttribute")
+    tc, sep, info, flow, gain = N("ShaderNodeTexCoord"), N("ShaderNodeSeparateXYZ"), N("ShaderNodeObjectInfo"), N("ShaderNodeAttribute"), N("ShaderNodeAttribute")
     flow.attribute_type, flow.attribute_name = "OBJECT", "flow"
-    gain = N("ShaderNodeAttribute")
     gain.attribute_type, gain.attribute_name = "GEOMETRY", "gain"
-    L(tc.outputs["Object"], sep.inputs[0])                   # the panels' own coordinates, in hull lengths, beams and heights; x runs along the hull
-    sx, sy, sz, vec = N("ShaderNodeMath", "MULTIPLY_ADD"), N("ShaderNodeMath", "MULTIPLY"), N("ShaderNodeMath", "MULTIPLY"), N("ShaderNodeCombineXYZ")
-    L(sep.outputs["X"], sx.inputs[0]); sx.inputs[1].default_value = 1.4; L(flow.outputs["Fac"], sx.inputs[2])        # long along the hull, and sliding
-    L(sep.outputs["Y"], sy.inputs[0]); sy.inputs[1].default_value = 2.2
-    L(sep.outputs["Z"], sz.inputs[0]); sz.inputs[1].default_value = 2.2
-    L(sx.outputs[0], vec.inputs["X"]); L(sy.outputs[0], vec.inputs["Y"]); L(sz.outputs[0], vec.inputs["Z"])
-    wisp, hue, pat = N("ShaderNodeTexNoise"), N("ShaderNodeTexNoise"), N("ShaderNodeMapRange")
-    for n, scale, detail, warp in ((wisp, 1.0, 5.0, 1.6), (hue, 0.45, 2.0, 0.6)):
-        n.inputs["Scale"].default_value, n.inputs["Detail"].default_value, n.inputs["Distortion"].default_value = scale, detail, warp
-        L(vec.outputs[0], n.inputs["Vector"])
-    for k, v in (("From Min", 0.5), ("From Max", 0.72), ("To Min", 0.0), ("To Max", 1.0)):
-        pat.inputs[k].default_value = v
-    L(wisp.outputs[0], pat.inputs["Value"])
-    tint = N("ShaderNodeValToRGB")                           # violet, through blue, to a little teal
-    el = tint.color_ramp.elements
-    el[0].position, el[0].color = 0.3, (0.5, 0.12, 1.0, 1.0)
-    el[1].position, el[1].color = 0.7, (0.1, 0.75, 0.9, 1.0)
-    el.new(0.5).color = (0.12, 0.25, 1.0, 1.0)
-    L(hue.outputs[0], tint.inputs["Fac"])
-    lw.inputs["Blend"].default_value = 0.5
-    edge = N("ShaderNodeMath", "MULTIPLY_ADD")               # brighter where a panel is seen edge-on
-    L(lw.outputs["Facing"], edge.inputs[0]); edge.inputs[1].default_value, edge.inputs[2].default_value = 0.9, 0.45
-    last = pat.outputs[0]
-    for src in (edge.outputs[0], gain.outputs["Fac"], info.outputs["Alpha"], 3.0):
-        mul = N("ShaderNodeMath", "MULTIPLY")
-        L(last, mul.inputs[0])
-        if isinstance(src, float):
-            mul.inputs[1].default_value = src
-        else:
-            L(src, mul.inputs[1])
-        last = mul.outputs[0]
-    L(tint.outputs["Color"], em.inputs["Color"]); L(last, em.inputs["Strength"])
+    L(tc.outputs["Object"], sep.inputs[0])                   # the panels' own coordinates, in widths of the wedge; x runs along the hull
+    slide = N("ShaderNodeMath", "MULTIPLY_ADD")              # x, sliding aft
+    L(flow.outputs["Fac"], slide.inputs[0]); slide.inputs[1].default_value = WEDGE_DRIFT; L(sep.outputs["X"], slide.inputs[2])
+
+    def coords(kx, ky, kz):
+        vec = N("ShaderNodeCombineXYZ")
+        for src, k, axis in ((slide.outputs[0], kx, "X"), (sep.outputs["Y"], ky, "Y"), (sep.outputs["Z"], kz, "Z")):
+            mul = N("ShaderNodeMath", "MULTIPLY")
+            L(src, mul.inputs[0]); mul.inputs[1].default_value = k; L(mul.outputs[0], vec.inputs[axis])
+        return vec.outputs[0]
+
+    level = N("ShaderNodeMath", "MULTIPLY")
+    L(gain.outputs["Fac"], level.inputs[0]); L(info.outputs["Alpha"], level.inputs[1])
     L(clear.outputs[0], add.inputs[0]); L(em.outputs[0], add.inputs[1]); L(add.outputs[0], out.inputs["Surface"])
     m.use_backface_culling = False
     for attr, val in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND")):
@@ -312,20 +383,65 @@ def wedge():
             setattr(m, attr, val)
         except Exception:
             pass
+    return m, N, L, em, coords, level.outputs[0]
+
+
+def wedge():
+    """Material of an impeller wedge's planes and sidewalls (see wedge_mesh). A wedge is a band of stressed gravity, not
+    a light, so it has no colour: it shows as thin grey smoke, in long streaks that run along the hull and drift aft
+    (object property "flow"), in slow billows, a little denser where a panel is seen edge-on. Colour alpha = strength.
+    The stars behind it are also bent a little: see wedge_warp."""
+    m, N, L, em, coords, level = _wedge_nodes("wedge")
+    streak, billow, lw = N("ShaderNodeTexNoise"), N("ShaderNodeTexNoise"), N("ShaderNodeLayerWeight")
+    for n, vec, detail, warp in ((streak, coords(2.0, 22.0, 22.0), 4.0, 0.5), (billow, coords(2.5, 3.0, 3.0), 3.0, 1.2)):
+        n.inputs["Scale"].default_value, n.inputs["Detail"].default_value, n.inputs["Distortion"].default_value = 1.0, detail, warp
+        L(vec, n.inputs["Vector"])
+    s1, b1 = N("ShaderNodeMapRange"), N("ShaderNodeMapRange")
+    for n, lo, hi, src in ((s1, 0.35, 0.8, streak), (b1, 0.3, 0.75, billow)):
+        n.inputs["From Min"].default_value, n.inputs["From Max"].default_value = lo, hi
+        L(src.outputs[0], n.inputs["Value"])
+    lw.inputs["Blend"].default_value = 0.5
+    edge = N("ShaderNodeMath", "MULTIPLY_ADD")               # denser where a panel is seen edge-on
+    L(lw.outputs["Facing"], edge.inputs[0]); edge.inputs[1].default_value, edge.inputs[2].default_value = 1.2, 0.35
+    body = N("ShaderNodeMath", "MULTIPLY_ADD")               # streaks over a faint even veil
+    L(s1.outputs[0], body.inputs[0]); body.inputs[1].default_value, body.inputs[2].default_value = 1.0, 0.12
+    last = body.outputs[0]
+    for src in (b1.outputs[0], edge.outputs[0], level, WEDGE_SMOKE):
+        mul = N("ShaderNodeMath", "MULTIPLY")
+        L(last, mul.inputs[0])
+        if isinstance(src, float):
+            mul.inputs[1].default_value = src
+        else:
+            L(src, mul.inputs[1])
+        last = mul.outputs[0]
+    em.inputs["Color"].default_value = (0.6, 0.64, 0.72, 1.0)
+    L(last, em.inputs["Strength"])
     return m
 
 
-# Shape of an impeller wedge, in hull lengths (x), beams (y) and heights (z). Two flat planes, one above and one below the
-# hull, inclined so they are far apart at one end and close at the other, and a sidewall on either flank between them.
-WEDGE = {"half_length": 0.8,                      # the planes run this far ahead of and behind the hull's centre
-         "stern": (3.0, 2.6), "bow": (2.0, 1.1),    # (half width, height above the centreline) of a plane at each end
-         "wall_length": 0.6, "wall_inset": 0.75, "wall_reach": 0.9, "wall_gain": 0.45}
+def wedge_warp():
+    """What the wedges are drawn with in the "warp" view layer (see wedge_layers), which is not a picture but a map for
+    the compositor: red and green say which way to push the sky at that pixel, in broad slow ripples, and blue says how
+    strongly a wedge is there. Wedges that overlap on screen add up."""
+    m, N, L, em, coords, level = _wedge_nodes("wedge_warp")
+    ripple = N("ShaderNodeTexNoise")
+    for k, v in (("Scale", WEDGE_RIPPLES), ("Detail", 1.0), ("Roughness", 0.4), ("Distortion", 0.4)):
+        ripple.inputs[k].default_value = v
+    L(coords(1.0, 1.0, 1.0), ripple.inputs["Vector"])
+    push, data = N("ShaderNodeSeparateColor"), N("ShaderNodeCombineColor")
+    L(ripple.outputs[1], push.inputs[0])
+    for src, dst in ((push.outputs[0], "Red"), (push.outputs[1], "Green")):
+        mul = N("ShaderNodeMath", "MULTIPLY")
+        L(src, mul.inputs[0]); L(level, mul.inputs[1]); L(mul.outputs[0], data.inputs[dst])
+    L(level, data.inputs["Blue"])
+    L(data.outputs[0], em.inputs["Color"])
+    return m
 
 
 def wedge_mesh(name, mat, nu=28, nv=14):
     """The four panels of a wedge as one mesh, nose along +x. Each vertex carries "gain": 1 in the middle of a panel,
     falling to nothing at its edges, so no panel shows a hard outline."""
-    W = WEDGE
+    W = shot["wedge_shape"]                      # see WEDGE in shot.py
     verts, faces, gains = [], [], []
 
     def panel(point, base):
@@ -518,8 +634,13 @@ SUN_GLOW = 400.0                                         # far brighter than any
 bodies = []
 for b in shot["bodies"]:
     star = b["type"] == "star"
-    mat = glow("m_" + b["id"], (1.0, 0.93, 0.8), SUN_GLOW) if star else material("m_" + b["id"], base=(0.25, 0.4, 0.6))
-    bodies.append((b, primitive("primitive_uv_sphere_add", b["id"], mat, radius=1.0, segments=48, ring_count=24)))
+    mat = glow("m_" + b["id"], (1.0, 0.93, 0.8), SUN_GLOW) if star else body_material("m_" + b["id"], b.get("look") or {})
+    bodies.append((b, primitive("primitive_uv_sphere_add", b["id"], mat, radius=1.0, segments=128, ring_count=64)))
+    # The star, and anything else too far to draw where it is, stands on a shell at shot["far"], shrunk to match. The
+    # sunlight is parallel, so such a stand-in would throw a shadow as wide as itself straight down the light, across
+    # the ships and the nearest planet. It casts none.
+    if star or math.dist(b["loc"][0], (0.0, 0.0, 0.0)) > 0.99 * shot["far"]:
+        bodies[-1][1].visible_shadow = False
 sun = bpy.data.objects.new("sunlight", bpy.data.lights.new("sunlight", "SUN"))
 sun.data.energy = 9.0
 sun.rotation_mode = "QUATERNION"
@@ -528,6 +649,15 @@ fill = bpy.data.objects.new("fill", bpy.data.lights.new("fill", "SUN"))         
 fill.data.energy = 5.0
 fill.rotation_mode = "QUATERNION"
 col.objects.link(fill)
+# the fill follows the camera, which is right for hulls but would light the night side of a planet: planets and moons
+# take the star's light only, so the half facing the star is lit and the other half is dark
+unfilled = bpy.data.collections.new("no_fill")
+for b, ob in bodies:
+    if b["type"] != "star":
+        unfilled.objects.link(ob)
+for entry in unfilled.collection_objects:
+    entry.light_linking.link_state = "EXCLUDE"
+fill.light_linking.receiver_collection = unfilled
 
 # ------------------------------------------------------------------ missile streaks and detonation flashes (pools, reused per frame)
 n_streak = max((len(x) for x in shot["streaks"]), default=0)
@@ -586,20 +716,27 @@ if any(s.get("arrive_film") for s, _, _ in ships):
             x.rotation_quaternion = NOSE
             x.visible_shadow = False
         arrivals.append((s, ob, fx))
-# impeller wedges: planes above and below each hull and a sidewall on either flank (a child of the hull, sized in metres
-# from the class's dimensions)
+# impeller wedges: planes above and below each hull and a sidewall on either flank (a child of the hull, at its true
+# size whatever the hull's scale-up)
 wedges = []
 if any(s.get("wedge") and any(w[0] > 0 for w in s["wedge"]) for s, _, _ in ships):
-    wedge_mat = wedge()
+    wedge_mat, warp_mat = wedge(), wedge_warp()
     for s, ob, _ in ships:
         if not s.get("wedge") or not any(w[0] > 0 for w in s["wedge"]):
             continue
         d = shot["dims"][s["class"]]
         sh = wedge_mesh(s["id"] + ".wedge", wedge_mat)
         sh.parent, sh.visible_shadow = ob, False
-        sh.scale = (d["length"], d["beam"], d["height"])
+        k = shot["wedge_shape"]["size"] / shot["mesh_scale"]       # true size: undo the hull's scale-up
+        sh.scale = (k, k, k)
         sh["flow"] = 0.0
         wedges.append((s, sh))
+        twin = sh.copy()                                           # the same panels again, for the "warp" view layer (see wedge_layers)
+        twin.name = s["id"] + ".warp"
+        twin.material_slots[0].link = "OBJECT"
+        twin.material_slots[0].material = warp_mat
+        col.objects.link(twin)
+        wedges.append((s, twin))
 flash_light = []
 for i in range(min(n_flash, 4)):                         # a few point lights so a flash lights the hull next to it
     L = bpy.data.objects.new(f"flashlight{i}", bpy.data.lights.new(f"flashlight{i}", "POINT"))
@@ -634,14 +771,64 @@ except Exception:
     pass
 
 
+def wedge_layers():
+    """Three view layers, so the compositor can bend the sky behind a wedge and leave the ships alone (a hull that
+    ripples looks alive):
+      sky    the stars, the star and the planets
+      ships  everything else, wedge smoke included, over a clear background (the first view layer)
+      warp   each wedge's twin, drawn with wedge_warp(): how far to push the sky at each pixel
+    Lights and the camera are in every layer."""
+    groups = {k: bpy.data.collections.new(k) for k in ("sky", "lights", "solid", "wedges", "warps")}
+    for c in groups.values():
+        col.children.link(c)
+    mine, far = {sh.name for _, sh in wedges}, {ob.name for _, ob in bodies} | {"stars"}
+    for ob in list(col.objects):
+        kind = "warps" if ob.name in mine and ob.name.endswith(".warp") else "wedges" if ob.name in mine else "sky" if ob.name in far else "lights" if ob.type in ("LIGHT", "CAMERA") else "solid"
+        groups[kind].objects.link(ob)
+        col.objects.unlink(ob)
+    ships = scene.view_layers[0]
+    ships.name = "ships"
+    sky, warp = scene.view_layers.new("sky"), scene.view_layers.new("warp")
+    ships.layer_collection.children["sky"].holdout = True     # a planet in front of a ship hides it
+    sky.layer_collection.children["solid"].exclude = True
+    sky.layer_collection.children["wedges"].exclude = True
+    sky.layer_collection.children["warps"].exclude = True
+    ships.layer_collection.children["warps"].exclude = True
+    warp.layer_collection.children["wedges"].exclude = True
+    warp.layer_collection.children["sky"].holdout = True
+    warp.layer_collection.children["solid"].holdout = True
+    r.film_transparent = True
+    r.image_settings.color_mode = "RGB"                        # the finished frame is opaque: the sky is black, not clear
+    for ob in groups["sky"].objects:                           # nothing in the sky needs to throw a shadow, and the stars' sixteen
+        if ob.name == "stars":                                 # thousand dots would fill the shadow buffer in a layer of their own
+            ob.visible_shadow = False
+
+
 def lens_glare():
-    """Compositor: a soft bloom on everything bright, and star-shaped streaks on the sun alone (a lens flare)."""
+    """Compositor: the sky bent where a wedge lies over it, the ships laid over that, then a soft bloom on everything
+    bright, and star-shaped streaks on the sun alone (a lens flare)."""
     tree = bpy.data.node_groups.new("lens", "CompositorNodeTree")
     tree.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
     src, out = tree.nodes.new("CompositorNodeRLayers"), tree.nodes.new("NodeGroupOutput")
+    src.layer = scene.view_layers[0].name
     last = src.outputs["Image"]
-    # the bloom is capped, so the sun gets a halo no bigger than a warhead's; its streaks are short and its ghosts faint,
-    # so a ship beside the sun can still be seen
+    if "warp" in scene.view_layers:
+        T = lambda kind, op=None: (lambda n: (setattr(n, "operation", op) if op else None, n)[1])(tree.nodes.new(kind))
+        w, sky, parts, vec, bend, over = (T("CompositorNodeRLayers"), T("CompositorNodeRLayers"), T("CompositorNodeSeparateColor"),
+                                          T("ShaderNodeCombineXYZ"), T("CompositorNodeDisplace"), T("CompositorNodeAlphaOver"))
+        w.layer, sky.layer = "warp", "sky"
+        tree.links.new(w.outputs["Image"], parts.inputs[0])
+        px = WEDGE_WARP * shot["resolution"][0] / 1280.0
+        for ch, axis in (("Red", "X"), ("Green", "Y")):      # red and green are centred on half of blue: take that off, scale to pixels
+            off, mul = T("ShaderNodeMath", "MULTIPLY_ADD"), T("ShaderNodeMath", "MULTIPLY")
+            tree.links.new(parts.outputs["Blue"], off.inputs[0]); off.inputs[1].default_value = -0.5
+            tree.links.new(parts.outputs[ch], off.inputs[2])
+            tree.links.new(off.outputs[0], mul.inputs[0]); mul.inputs[1].default_value = px
+            tree.links.new(mul.outputs[0], vec.inputs[axis])
+        tree.links.new(sky.outputs["Image"], bend.inputs["Image"]); tree.links.new(vec.outputs[0], bend.inputs["Displacement"])
+        print("RENDER alpha over inputs", [i.name for i in over.inputs])
+        tree.links.new(bend.outputs["Image"], over.inputs["Background"]); tree.links.new(last, over.inputs["Foreground"])
+        last = over.outputs["Image"]
     for kind, opts in (("Bloom", {"Threshold": 2.0, "Strength": 0.35, "Size": 0.35, "Clamp": True, "Maximum": 30.0}),
                        ("Streaks", {"Threshold": SUN_GLOW * 0.25, "Strength": 0.07, "Streaks": 6, "Fade": 0.86, "Iterations": 3}),
                        ("Ghosts", {"Threshold": SUN_GLOW * 0.25, "Strength": 0.02, "Iterations": 3})):
@@ -656,6 +843,8 @@ def lens_glare():
     r.use_compositing = True
 
 
+if wedges:
+    wedge_layers()
 try:
     lens_glare()
 except Exception as exc:                                  # the compositor's Python interface differs between Blender versions
@@ -794,7 +983,7 @@ def pose(f):
         power, flowed = s["wedge"][f]
         hide(sh, power <= 0.0)
         sh["flow"] = flowed
-        sh.color = (1.0, 1.0, 1.0, power * (0.92 + 0.16 * ((f * 6151 + len(s["id"]) * 31) % 83) / 83.0))
+        sh.color = (1.0, 1.0, 1.0, power)
         sh.update_tag()
     for i, L in enumerate(flash_light):
         if i < len(live):

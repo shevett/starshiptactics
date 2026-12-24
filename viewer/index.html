@@ -64,7 +64,7 @@
 </style>
 </head>
 <body>
-<header><b>STARSHIP TACTICS</b><span id="scn">no run loaded</span><span id="clock">T+00:00:00</span></header>
+<header><b>STARSHIP TACTICS</b><a id="home" href="../" hidden style="color:inherit;opacity:.75;text-decoration:none">&larr; all engagements</a><span id="scn">no run loaded</span><span id="clock">T+00:00:00</span></header>
 
 <div id="plot">
   <canvas id="cv"></canvas>
@@ -811,7 +811,8 @@ function resize() { draw(); }
 addEventListener("resize", resize);
 
 const run = new URLSearchParams(location.search).get("run");
-if (run) loadFromUrl(run).catch(e => setMsg(String(e) + " — serve the repo with `python -m simulator serve`", true));
+if (run && /^runs\//.test(run)) $("home").hidden = false;         // on the public site: a way back to the list of runs
+if (run) loadFromUrl(run).catch(e => setMsg(String(e) + " — could not load this run", true));
 </script>
 </body>
 </html>

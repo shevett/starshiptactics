@@ -1,0 +1,31 @@
+# Shot list for incursion04: the picket, four Reliants in orbit around Cornelius Gamma. A held shot to put dialogue over.
+#   python3 -m simulator render incursion04/02-picket --wireframe         (outlines only, a few seconds)
+#   python3 -m simulator render incursion04/02-picket --profile preview   (small and quick)
+#   python3 -m simulator render incursion04/02-picket                     (the film)
+film:
+  fps: 24
+  resolution: [1280, 720]
+  ship_scale: 40
+  watermark: /u/penkster          # drawn in the lower left corner of the film; leave empty or remove for none
+  profiles:                       # --profile preview: small and at half the frame rate, for a quick look
+    preview: {fps: 12, resolution: [640, 360]}
+
+# No anchors: this shot is not tied to an event. A ship is named directly by its id, which is its group's name in the
+# scenario plus its number in the group: blue_picket-001 ... blue_picket-004 (001 is the last in line, 004 leads).
+
+shots:
+  # Ten seconds, in real time, with the camera riding along with the second ship: nothing in the frame moves, which
+  # is what a picket holding its orbit looks like over ten seconds (it covers 39 km, about one hull length at this
+  # scale). The camera is outside the orbit and a little behind the ship, 44 hull lengths out and slightly above the
+  # orbit's plane, looking in toward Cornelius Gamma: the planet fills the left of the frame, with the last ship in front of it, the
+  # second ship in the centre and the third on the right. The lead ship is out of frame to the right.
+  #
+  # azimuth is measured from the ship's nose: 0 is dead ahead of it, 180 dead astern, 270 abeam on the side away from
+  # the planet. distance is in lengths of the followed ship's hull.
+  # azimuth pair means 'over the time of the shot, change the azimuth from value to value'
+  - name: picket
+    follow: blue_picket-002
+    camera: {rig: orbit, distance: 44, azimuth: [262,250], elevation: 5}
+    start: 20                     # seconds into the scenario
+    duration: 10.0                # seconds of film
+    speed: 1.0                    # real time

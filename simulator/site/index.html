@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Starship Tactics</title>
+<meta name="description" content="Starship Tactics: a fleet action simulator. Watch recorded engagements in the tactical viewer and read their after-action reports.">
+<!-- Built by `python3 -m simulator publish` from simulator/site/index.html. Edit the template, not this file. -->
+<style>
+  :root {
+    --bg: #04060c; --panel: rgba(9, 15, 27, 0.82); --line: rgba(79, 216, 232, 0.22);
+    --ink: #e4ecf8; --dim: #8496b0; --cyan: #4fd8e8; --amber: #f2a03a; --red: #ff5d63; --blue: #4aa6ff;
+    --display: "Orbitron", "Eurostile", "Bank Gothic", "Microgramma", "Square 721", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; min-height: 100vh; color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background:
+      linear-gradient(rgba(79, 216, 232, 0.035) 1px, transparent 1px) 0 0 / 100% 72px,
+      linear-gradient(90deg, rgba(79, 216, 232, 0.035) 1px, transparent 1px) 0 0 / 72px 100%,
+      radial-gradient(120% 60% at 50% 118%, rgba(52, 132, 214, 0.30), rgba(12, 32, 66, 0.12) 45%, transparent 70%),
+      var(--bg);
+    background-attachment: fixed;
+    overflow-x: hidden;
+  }
+  /* three sheets of stars, each twinkling at its own pace */
+  body::before, body::after, .stars {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-repeat: repeat; animation: twinkle 7s ease-in-out infinite alternate;
+  }
+  body::before {
+    background-image: radial-gradient(1px 1px at 23px 41px, #fff, transparent), radial-gradient(1px 1px at 131px 97px, #cfe4ff, transparent),
+      radial-gradient(1px 1px at 211px 19px, #fff, transparent), radial-gradient(1.5px 1.5px at 67px 173px, #ffe9c9, transparent),
+      radial-gradient(1px 1px at 259px 151px, #fff, transparent), radial-gradient(1px 1px at 177px 233px, #bcd9ff, transparent);
+    background-size: 290px 270px; opacity: 0.75;
+  }
+  body::after {
+    background-image: radial-gradient(1px 1px at 47px 83px, #fff, transparent), radial-gradient(1.5px 1.5px at 301px 37px, #d7e8ff, transparent),
+      radial-gradient(1px 1px at 389px 211px, #fff, transparent), radial-gradient(1px 1px at 149px 307px, #fff, transparent),
+      radial-gradient(2px 2px at 233px 359px, #eaf3ff, transparent);
+    background-size: 430px 410px; opacity: 0.55; animation-duration: 11s; animation-delay: -4s;
+  }
+  .stars {
+    background-image: radial-gradient(1px 1px at 91px 59px, #9fc6ff, transparent), radial-gradient(1px 1px at 17px 139px, #fff, transparent),
+      radial-gradient(1px 1px at 163px 11px, #fff, transparent);
+    background-size: 190px 170px; opacity: 0.35; animation-duration: 5s; animation-delay: -2s;
+  }
+  @keyframes twinkle { from { opacity: 0.25; } to { opacity: 0.85; } }
+
+  .wrap { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; padding: 28px 20px 56px; }
+
+  .hero { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+          box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 18px 60px rgba(31, 122, 201, 0.28), 0 0 90px rgba(79, 216, 232, 0.10); }
+  .hero img { display: block; width: 100%; height: auto; }
+  .hero::after {                       /* a slow glint across the banner */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(105deg, transparent 42%, rgba(190, 236, 255, 0.16) 50%, transparent 58%);
+    transform: translateX(-100%); animation: glint 9s ease-in-out infinite;
+  }
+  @keyframes glint { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
+
+  .lede { margin: 30px 0 8px; display: grid; grid-template-columns: 1fr auto; gap: 18px 40px; align-items: end; }
+  .lede p { margin: 0; max-width: 62ch; color: #c5d2e6; font-size: 1.06rem; }
+  .lede .readout { font: 12px/1.7 var(--mono); color: var(--dim); text-align: right; white-space: nowrap; letter-spacing: 0.04em; }
+  .lede .readout b { color: var(--cyan); font-weight: 600; }
+
+  h2 { margin: 44px 0 22px; font: 600 0.95rem/1 var(--display); letter-spacing: 0.42em; text-transform: uppercase; color: #cfe3fb;
+       text-shadow: 0 0 18px rgba(120, 190, 255, 0.55); display: flex; align-items: center; gap: 16px; }
+  h2::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, var(--cyan) 0, var(--cyan) 70px, rgba(79, 216, 232, 0.22) 70px, transparent); }
+  h2 small { font: 12px var(--mono); letter-spacing: 0.08em; color: var(--dim); text-shadow: none; }
+
+  .runs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 22px; }
+  .run { position: relative; display: flex; flex-direction: column; padding: 22px 24px 22px; border: 1px solid var(--line); border-radius: 8px;
+         background: var(--panel); backdrop-filter: blur(3px); overflow: hidden;
+         transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease; }
+  .run::before {                       /* the corner brackets of a plot */
+    content: ""; position: absolute; inset: 7px; pointer-events: none; opacity: 0.55; transition: opacity 0.25s ease;
+    background:
+      linear-gradient(var(--cyan), var(--cyan)) top left / 14px 1px, linear-gradient(var(--cyan), var(--cyan)) top left / 1px 14px,
+      linear-gradient(var(--cyan), var(--cyan)) top right / 14px 1px, linear-gradient(var(--cyan), var(--cyan)) top right / 1px 14px,
+      linear-gradient(var(--cyan), var(--cyan)) bottom left / 14px 1px, linear-gradient(var(--cyan), var(--cyan)) bottom left / 1px 14px,
+      linear-gradient(var(--cyan), var(--cyan)) bottom right / 14px 1px, linear-gradient(var(--cyan), var(--cyan)) bottom right / 1px 14px;
+    background-repeat: no-repeat;
+  }
+  .run::after {                        /* a sensor sweep when the card is under the pointer */
+    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; pointer-events: none; opacity: 0;
+    background: linear-gradient(90deg, transparent, rgba(79, 216, 232, 0.10), transparent); transform: translateX(-120%);
+  }
+  .run:hover, .run:focus-within { transform: translateY(-3px); border-color: rgba(79, 216, 232, 0.7);
+                                  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55), 0 0 34px rgba(79, 216, 232, 0.22); }
+  .run:hover::before, .run:focus-within::before { opacity: 1; }
+  .run:hover::after { opacity: 1; animation: sweep 1.5s ease-out; }
+  @keyframes sweep { from { transform: translateX(-120%); } to { transform: translateX(340%); } }
+
+  .run header { display: flex; justify-content: space-between; gap: 12px; font: 12px var(--mono); letter-spacing: 0.06em; color: var(--dim); }
+  .run .tag { color: var(--cyan); }
+  .run h3 { margin: 12px 0 8px; font: 700 1.42rem/1.2 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #fff;
+            text-shadow: 0 0 22px rgba(140, 200, 255, 0.45); }
+  .run .summary { margin: 0 0 16px; color: #b9c7dc; }
+  .forces { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+  .side { display: flex; align-items: baseline; gap: 10px; padding: 5px 12px 5px 10px; border-left: 3px solid var(--dim);
+          background: rgba(255, 255, 255, 0.04); border-radius: 0 4px 4px 0; font: 13px var(--mono); }
+  .side b { letter-spacing: 0.12em; color: var(--dim); }
+  .side-red { border-color: var(--red); background: rgba(255, 93, 99, 0.08); }
+  .side-red b { color: var(--red); }
+  .side-blue { border-color: var(--blue); background: rgba(74, 166, 255, 0.08); }
+  .side-blue b { color: var(--blue); }
+  .stats { margin: 0 0 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  .stats .wide { grid-column: 1 / -1; }
+  .stats dt { font: 11px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+  .stats dd { margin: 2px 0 0; font: 14px var(--mono); color: #e8f0fb; }
+  .stats .wide dd { color: var(--amber); }
+  .run nav { margin-top: auto; display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn { display: inline-block; padding: 10px 16px; border: 1px solid rgba(79, 216, 232, 0.45); border-radius: 5px; color: #d6f6fb;
+         font: 600 0.78rem var(--display); letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none;
+         transition: background 0.2s ease, box-shadow 0.2s ease, color 0.2s ease; }
+  .btn:hover, .btn:focus-visible { background: rgba(79, 216, 232, 0.14); box-shadow: 0 0 20px rgba(79, 216, 232, 0.35); color: #fff; outline: none; }
+  .btn.go { background: linear-gradient(180deg, rgba(79, 216, 232, 0.95), rgba(46, 168, 196, 0.95)); border-color: transparent; color: #03131a; }
+  .btn.go:hover, .btn.go:focus-visible { background: linear-gradient(180deg, #8beefa, #4fd8e8); box-shadow: 0 0 26px rgba(79, 216, 232, 0.7); color: #02090d; }
+  .none { color: var(--dim); font: 14px var(--mono); }
+
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.10); display: flex; flex-wrap: wrap; gap: 8px 28px;
+           justify-content: space-between; font-size: 0.86rem; color: var(--dim); }
+  footer a { color: #7dd3fc; text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  footer .fine { flex-basis: 100%; font-size: 0.8rem; color: #64748b; }
+
+  @media (max-width: 720px) {
+    .wrap { padding: 16px 16px 40px; }
+    .lede { grid-template-columns: 1fr; }
+    .lede .readout { text-align: left; }
+    h2 { letter-spacing: 0.28em; }
+    .stats { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body::before, body::after, .stars, .hero::after, .run:hover::after { animation: none; }
+    .run, .btn { transition: none; }
+    .run:hover, .run:focus-within { transform: none; }
+  }
+</style>
+</head>
+<body>
+<div class="stars"></div>
+<div class="wrap">
+  <div class="hero"><img src="banner.png" width="1530" height="387" alt="Starship Tactics"></div>
+
+  <div class="lede">
+    <p>A fleet action simulator. Every engagement here was fought out by the simulator from a written scenario: ships,
+       orders, sensors and missiles, with nobody steering. Watch one unfold in the tactical viewer, or read how it went
+       in the after-action report.</p>
+    <div class="readout"><b>{{COUNT}}</b> {{NOUN}} ON FILE<br>UPDATED {{UPDATED}}</div>
+  </div>
+
+  <h2>Engagements <small>newest first</small></h2>
+  <section class="runs">
+{{RUNS}}
+  </section>
+
+  <footer>
+    <span>&copy; {{YEAR}} <a href="https://pbwgames.com/">PBWGames.com</a> &middot; <a href="mailto:info@pbwgames.com">info@pbwgames.com</a></span>
+    <span>Fleet Action Simulator</span>
+    <span class="fine">An unofficial fan project. Ship classes are inspired by David Weber's Honor Harrington novels; it is not affiliated with or endorsed by the author or publisher.</span>
+  </footer>
+</div>
+</body>
+</html>

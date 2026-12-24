@@ -1,0 +1,51 @@
+# Shot list for incursion04: the opening, as one film for a render farm. It is the shots of 01-arrival and 02-picket end
+# to end: the raiders drop out of hyperspace, get under way and run in-system; then the picket in orbit around
+# Cornelius Gamma. Keep it in step with those two files when a camera changes there. Format: docs/RENDER.md.
+#   python3 -m simulator render incursion04/opening --wireframe       (outlines only, a few seconds)
+#   python3 -m simulator render incursion04/opening --bake            (one .blend for a render farm)
+film:
+  fps: 24
+  resolution: [1280, 720]
+  ship_scale: 40
+  watermark: /u/penkster          # drawn in the lower left corner of the film; leave empty or remove for none
+  profiles:                       # --profile preview: small and at half the frame rate, for a quick look
+    preview: {fps: 12, resolution: [640, 360]}
+
+anchors:
+  first: {event: hyper_arrival, which: first}            # the first ship of the group to appear
+  centre: {event: hyper_arrival, ship: red_raiders-002}
+
+shots:
+  # One continuous move, in real time, on the default 35 mm lens. The camera is outside the formation, on the side of
+  # the first ship to arrive, and looks at the middle ship throughout, so the near ship is in the foreground and the
+  # far one beyond. Angles are from the middle ship's nose: 0 is dead ahead of it, 90 is abeam. The middle ship rides
+  # 100 km above the other two, so a negative elevation still leaves the camera about level with them.
+  #
+  # It starts off the bows, far enough out to hold the rings and sails of all three, and swings round toward the beam
+  # while closing in, slowing to a stop as the sails fade. It ends just ahead of abeam, close outside the near ship:
+  # that ship is large in the foreground, side on, with the other two stacked beyond it. No wedges yet.
+  - name: arrival
+    follow: centre.ship
+    camera: {rig: orbit, distance: [18, 12.3], azimuth: [60, 86], elevation: [-5, -11], ease: out}
+    start: first - 2.5
+    duration: 12.5
+    speed: 1.0
+
+  # From that pose the camera stays where it is. The wedges come up and the ships move out in-system one after
+  # another (T+10, T+11, T+12 s), the near one first, across the frame and away toward the star, which comes into view
+  # as the camera turns to follow the middle ship. No speed-up: at 420 g a ship needs about five seconds to cover its
+  # own length, and the slow start leaves room for dialogue.
+  - name: departure
+    follow: centre.ship
+    camera: {rig: release, distance: 12.3, azimuth: 86, elevation: -11, settle: 0.5}
+    start: first + 10.0
+    duration: 28.0
+    speed: 1.0
+
+  # The picket: see 02-picket.yaml.
+  - name: picket
+    follow: blue_picket-002
+    camera: {rig: orbit, distance: 44, azimuth: [262,250], elevation: 5}
+    start: 20                     # seconds into the scenario
+    duration: 10.0                # seconds of film
+    speed: 1.0                    # real time

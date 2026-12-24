@@ -4,10 +4,12 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 from simulator.config import load_config
 from simulator.engine import Simulation
 from simulator.errors import ConfigError
+from simulator.render import wireframe, shot, shotlist
 from simulator.render.interp import Run
 
 from .helpers import REPO, unit, write_scenario
@@ -102,6 +104,17 @@ class Arrival(unittest.TestCase):
             self.assertEqual([r.drive("a-001", t) for t in (3.0, 6.9)], [0.0, 0.0])
             self.assertTrue(0.0 < r.drive("a-001", 7.5) < r.drive("a-001", 9.0) <= 1.0)   # the wedge's level rises as it starts to push
             self.assertEqual(r.drive("a-002", 11.0), 0.0)
+            # in a film the wedge stays off until the ship gets under way, and the wireframe preview draws every frame
+            spec = {"shots": [{"follow": "a-001", "start": 0.0, "duration": 12.0, "speed": 1.0, "camera": {"distance": 8, "azimuth": 40}}]}
+            sh = shot.build_sequence(r, Path(d) / "s", REPO, shotlist.plan(r, spec, REPO, fps=4)["shots"], fps=4, resolution=(320, 180))
+            level = [w[0] for w in sh["ships"][0]["wedge"]]
+            self.assertEqual(max(level[:28]), 0.0)                                         # 28 frames at 4 a second: before T+7
+            self.assertGreater(level[34], level[30])
+            self.assertGreater(level[30], 0.0)
+            self.assertEqual(wireframe.render(sh, Path(d) / "b.mp4", (20, 23), Path(d) / "frames"), 3)
+            img = Image.open(Path(d) / "frames" / "00021.png")
+            self.assertEqual(img.size, (320, 180))
+            self.assertGreater(len(img.getcolors(100000)), 3)                              # something was drawn on the backdrop
             with self.assertRaises(ConfigError):
                 load_config(write_scenario(d, units=[unit("a", count=2, arrival={"type": "hyper_translation", "hold_s": [1, 2, 3]})]), REPO)
 

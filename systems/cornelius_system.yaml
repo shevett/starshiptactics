@@ -1,0 +1,158 @@
+# Cornelius system static environment definition (fictional; bodies sized after the Solar System)
+# Epoch-independent: scenarios choose or randomize orbital phase / true anomaly.
+# Units:
+#   mass_kg: kilograms
+#   radius_km: mean radius in kilometers
+#   mu_km3_s2: standard gravitational parameter, km^3/s^2
+#   semi_major_axis_km: orbital semi-major axis, kilometers
+#   orbital_period_days: sidereal orbital period, Earth days
+#
+# This is intentionally a major-body simulation set, not a catalog of every
+# known minor planet or moon. Additional bodies can be added using the same schema.
+
+system:
+  id: cornelius_system
+  name: Cornelius
+  coordinate_frame: heliocentric_ecliptic_J2000
+  position_policy: scenario_defined_or_randomized_phase
+  gravity_model:
+    type: n_body
+    include_all_defined_bodies: true
+    softening_km: 0.0
+
+# Optional fictional FTL boundary around the star (SPEC section 21). One of:
+#   radius_km: <km>    light_minutes: <light-minutes>    rule: spectral_class_linear
+# spectral_class_linear follows David Weber's Honorverse table: G0 = 22.00 light-minutes, minus 0.44 per
+# sub-class step toward cooler stars (Sol, G2V -> 21.12; K0 -> 17.60; M0 -> 13.20; M9 -> 9.24). The star's
+# spectral_class is read from the body below. Defined for classes F, G, K and M.
+hyper_limit:
+  rule: spectral_class_linear
+  baseline_class: G0
+  baseline_light_minutes: 22.0
+  step_light_minutes: 0.44
+
+bodies:
+  sun:
+    type: star
+    spectral_class: G3
+    parent: null
+    mass_kg: 1.98847e30
+    radius_km: 695700
+    mu_km3_s2: 1.32712440018e11
+
+  cornelius_alpha:
+    type: planet
+    parent: sun
+    mass_kg: 3.3011e23
+    radius_km: 2439.7
+    mu_km3_s2: 22031.86855
+    orbit: {semi_major_axis_km: 57909050, eccentricity: 0.20563, inclination_deg: 7.005, orbital_period_days: 87.969}
+
+  cornelius_beta:
+    type: planet
+    parent: sun
+    mass_kg: 4.8675e24
+    radius_km: 6051.8
+    mu_km3_s2: 324858.592
+    orbit: {semi_major_axis_km: 108208000, eccentricity: 0.006772, inclination_deg: 3.3946, orbital_period_days: 224.701}
+
+  cornelius_gamma:
+    type: planet
+    parent: sun
+    mass_kg: 5.97237e24
+    radius_km: 6371.0
+    mu_km3_s2: 398600.435436
+    orbit: {semi_major_axis_km: 149598023, eccentricity: 0.0167086, inclination_deg: 0.00005, orbital_period_days: 365.256}
+
+  secundus:
+    type: moon
+    parent: cornelius_gamma
+    mass_kg: 7.342e22
+    radius_km: 1737.4
+    mu_km3_s2: 4902.800066
+    orbit: {semi_major_axis_km: 384400, eccentricity: 0.0549, inclination_deg: 5.145, orbital_period_days: 27.321661}
+
+  cornelius_delta:
+    type: planet
+    parent: sun
+    mass_kg: 6.4171e23
+    radius_km: 3389.5
+    mu_km3_s2: 42828.375214
+    orbit: {semi_major_axis_km: 227939200, eccentricity: 0.0934, inclination_deg: 1.850, orbital_period_days: 686.980}
+
+  fido:
+    type: moon
+    parent: cornelius_delta
+    mass_kg: 1.0659e16
+    radius_km: 11.2667
+    mu_km3_s2: 0.0007112
+    orbit: {semi_major_axis_km: 9376, eccentricity: 0.0151, inclination_deg: 1.093, orbital_period_days: 0.31891}
+
+  spot:
+    type: moon
+    parent: cornelius_delta
+    mass_kg: 1.4762e15
+    radius_km: 6.2
+    mu_km3_s2: 0.0000985
+    orbit: {semi_major_axis_km: 23463, eccentricity: 0.0002, inclination_deg: 0.93, orbital_period_days: 1.26244}
+
+  cornelius_epsilon:
+    type: planet
+    parent: sun
+    mass_kg: 1.8982e27
+    radius_km: 69911
+    mu_km3_s2: 1.266865349e8
+    orbit: {semi_major_axis_km: 778570000, eccentricity: 0.0489, inclination_deg: 1.303, orbital_period_days: 4332.59}
+
+  sneezy:
+    type: moon
+    parent: cornelius_epsilon
+    mass_kg: 8.9319e22
+    radius_km: 1821.6
+    mu_km3_s2: 5959.916
+    orbit: {semi_major_axis_km: 421700, eccentricity: 0.0041, inclination_deg: 0.05, orbital_period_days: 1.769}
+
+  dopey:
+    type: moon
+    parent: cornelius_epsilon
+    mass_kg: 4.7998e22
+    radius_km: 1560.8
+    mu_km3_s2: 3202.739
+    orbit: {semi_major_axis_km: 671034, eccentricity: 0.0094, inclination_deg: 0.47, orbital_period_days: 3.551}
+
+  doc:
+    type: moon
+    parent: cornelius_epsilon
+    mass_kg: 1.4819e23
+    radius_km: 2634.1
+    mu_km3_s2: 9887.834
+    orbit: {semi_major_axis_km: 1070412, eccentricity: 0.0013, inclination_deg: 0.20, orbital_period_days: 7.155}
+
+  bashful:
+    type: moon
+    parent: cornelius_epsilon
+    mass_kg: 1.0759e23
+    radius_km: 2410.3
+    mu_km3_s2: 7179.289
+    orbit: {semi_major_axis_km: 1882709, eccentricity: 0.0074, inclination_deg: 0.19, orbital_period_days: 16.689}
+
+  cornelius_zeta:
+    type: planet
+    parent: sun
+    mass_kg: 8.6810e25
+    radius_km: 25362
+    mu_km3_s2: 5.793939e6
+    orbit: {semi_major_axis_km: 2872460000, eccentricity: 0.0457, inclination_deg: 0.772, orbital_period_days: 30688.5}
+
+  moe:
+    type: moon
+    parent: cornelius_zeta
+    mass_kg: 2.14e22
+    radius_km: 1353.4
+    mu_km3_s2: 1427.6
+    orbit: {semi_major_axis_km: 354759, eccentricity: 0.000016, inclination_deg: 156.865, orbital_period_days: 5.877}
+
+simulation_defaults:
+  phase_strategy: random
+  include_gravity_from_types: [star, planet, moon, dwarf_planet, asteroid]
+  gravity_acceleration_cutoff_m_s2: 0.0

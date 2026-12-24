@@ -8,6 +8,7 @@ Everything that is built goes to a working directory outside the checkout, and a
     <work>/runs/<scenario id>/                        a simulation run (state, missiles, events, metadata, report)
     <work>/renders/<scenario id>/<film>[.<profile>]/  shot data, the Blender scene, frames, a farm bake
     <work>/films/<scenario id>_<film>[.<profile>].mp4 finished films
+    <work>/site/                                      the public site, ready to copy to the web server (publish.py)
 
 <work> is --work on the command line, else $STARSHIP_WORK, else ~/starshiptactics-work.
 """
@@ -96,7 +97,7 @@ def find_run(ref):
 
 
 # The code a run's numbers depend on. Rendering, reporting and the command line do not change a run.
-_NOT_SIMULATION = ("render", "report.py", "cli.py", "paths.py", "__main__.py")
+_NOT_SIMULATION = ("render", "report.py", "publish.py", "cli.py", "paths.py", "__main__.py")
 
 
 def code_hash():

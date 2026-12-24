@@ -15,25 +15,28 @@ anchors:
   centre: {event: hyper_arrival, ship: red_majestics-002}
 
 shots:
-  # In-system of the formation (between the arriving ships and the Sun), just above the ecliptic and a little to the
-  # ships' starboard, looking back at their bows on a long lens, so all three arrivals are in frame and the sail discs
-  # face the camera. Angles are measured from the in-system direction (-x): azimuth 0 is dead ahead of the ships,
-  # positive puts the camera on the side that makes them pass on its left. The angles are fixed and only the distance
-  # changes: the camera moves slowly out-system, straight toward the ships, and eases to a stop while the rings form,
-  # the ships come through, the sails fade and the wedges come up. With no turn in it the stars do not slide.
+  # One continuous move, in real time, on the default 35 mm lens. The camera is outside the formation, on the side of
+  # the first ship to arrive, and looks at the middle ship throughout, so the near ship is in the foreground and the
+  # far one beyond. Angles are from the middle ship's nose: 0 is dead ahead of it, 90 is abeam. The middle ship rides
+  # 100 km above the other two, so a negative elevation still leaves the camera about level with them.
+  #
+  # It starts off the bows, far enough out to hold the rings and sails of all three, and swings round toward the beam
+  # while closing in, slowing to a stop as the sails fade. It ends just ahead of abeam, close outside the near ship:
+  # that ship is large in the foreground, side on, with the other two stacked beyond it. No wedges yet.
   - name: arrival
     follow: centre.ship
-    camera: {rig: orbit, distance: [124, 104], azimuth: 8, elevation: 5, relative_to: [-1, 0, 0], ease: out, lens: 135}
+    camera: {rig: orbit, distance: [18, 12.3], azimuth: [60, 86], elevation: [-5, -11], ease: out}
     start: first - 2.5
-    duration: 10.0
+    duration: 12.5
     speed: 1.0
 
-  # From where that shot ended, the camera stays put. The ships accelerate in-system at about 420 g: toward the camera,
-  # past it below and on its left, and on toward the Sun. The camera turns to follow the middle ship, and time speeds
-  # up (from real time to thirty-four times) as they shrink to points beside the Sun.
-  - name: run_in
+  # From that pose the camera stays where it is. The wedges come up and the ships move out in-system one after
+  # another (T+10, T+11, T+12 s), the near one first, across the frame and away toward the Sun, which comes into view
+  # as the camera turns to follow the middle ship. No speed-up: at 420 g a ship needs about five seconds to cover its
+  # own length, and the slow start leaves room for dialogue.
+  - name: departure
     follow: centre.ship
-    camera: {rig: release, distance: 104, azimuth: 8, elevation: 5, relative_to: [-1, 0, 0], settle: 2, lens: 135}
-    start: first + 7.5
-    duration: 14.0
-    speed: [1, 34]
+    camera: {rig: release, distance: 12.3, azimuth: 86, elevation: -11, settle: 0.5}
+    start: first + 10.0
+    duration: 28.0
+    speed: 1.0

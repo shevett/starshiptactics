@@ -1,0 +1,15 @@
+# How the bodies of the Solar System are painted in a render. Not read by the simulation, so editing this file does
+# not make stored runs stale. A body that is not listed gets a default: planets banded in colours picked from the
+# name, moons and the rest mottled grey rock. Styles (docs/RENDER.md):
+#   banded     colours: [[r, g, b], ...] laid pole to pole; bands: how many (11); turbulence: how ragged (0.07)
+#   earthlike  seas, land, ice caps and cloud
+#   rocky      colour: [r, g, b], mottled
+#   plain      colour: [r, g, b], flat
+#   texture    texture: a path from the top of the checkout to an image that wraps round the globe (longitude across)
+earth: {style: earthlike}
+moon: {style: rocky, colour: [0.45, 0.44, 0.42]}
+mars: {style: rocky, colour: [0.6, 0.3, 0.16]}
+jupiter:
+  style: banded
+  bands: 15
+  colours: [[0.72, 0.6, 0.45], [0.86, 0.8, 0.68], [0.55, 0.36, 0.24], [0.9, 0.86, 0.78], [0.66, 0.5, 0.36]]

@@ -71,6 +71,68 @@ def ensure_run(scenario_id):
     return run
 
 
+def publish_cmd(args):
+    """publish [scenario] [--as name], and unpublish name: keep the local site in step, then say how to copy it up."""
+    from . import publish as site
+    try:
+        if args.cmd == "unpublish":
+            site.unpublish(args.name)
+            print(f"Removed {args.name} from {site.site_dir()}/ and rebuilt the landing page.")
+            where = (site.target() or "<host>:<directory>/").partition(":")
+            print(f"The copy on the server is not touched by the rsync below. To remove it there:\n  ssh {where[0]} rm -r {where[2]}runs/{args.name}")
+        elif args.scenario:
+            name = site.check_name(args.as_name) if args.as_name else None
+            cfg = load_config(paths.scenario_file(args.scenario), args.root)
+            sid = cfg.scenario["id"]
+            run = paths.run_dir(sid)
+            ok, why = paths.run_is_current(cfg, run)
+            if not ok and args.no_run and (run / "metadata.json").is_file():
+                print(f"warning: {sid}: {why}; publishing the stored run as it is (--no-run)", file=sys.stderr)
+            elif not ok:
+                print(f"{sid}: {why}; running the simulation")
+                simulate(args.scenario, args.root, quiet=True)
+            title, summary = site._words(paths.scenario_file(args.scenario), sid)
+            dest = site.publish(run, name or sid, title, summary)
+            size = sum(f.stat().st_size for f in dest.iterdir()) / 1e6
+            print(f"Published {sid} as '{dest.name}' ({size:.1f} MB) -> {dest}/")
+        else:
+            site.rebuild()
+        names = site.published()
+        print(f"Landing page: {site.site_dir() / 'index.html'}  ({len(names)} run{'s' if len(names) != 1 else ''}: {', '.join(names) or 'none'})")
+        print(f"Look at it first:  python3 -m simulator serve --site")
+        rehearse, real = site.copy_commands()
+        print(f"To put it on the web (nothing on the server is deleted), a rehearsal and then the real thing:\n  {rehearse}\n  {real}")
+        if not site.target():
+            print(f"  (put host:directory/ in {paths.work_dir() / 'publish.target'}, or in $STARSHIP_PUBLISH_TO, to have it filled in)")
+    except ConfigError as exc:
+        print(f"Configuration error(s) in {args.scenario}:\n{exc}", file=sys.stderr)
+        return 2
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"{args.cmd}: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def serve_site(port):
+    """Serve the local copy of the public site, exactly as the web server will."""
+    from . import publish as site
+    root = site.site_dir()
+    if not (root / "index.html").is_file():
+        print("serve: no site yet; python3 -m simulator publish <scenario>", file=sys.stderr)
+        return 2
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(root), **k)
+
+    print(f"Serving {root} — open http://localhost:{port}/  (Ctrl-C to stop)")
+    try:
+        http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
 def serve(port, run_ref):
     """Serve the viewer from the checkout, and runs from the working directory under /run/<scenario id>/."""
     root, runs = paths.REPO, paths.work_dir() / "runs"
@@ -105,6 +167,37 @@ def serve(port, run_ref):
 
 
 def render(args):
+    """One film per name given; with several, also one film of them all, end to end in the order given."""
+    import copy
+    import subprocess
+    made = []
+    for what in args.what:
+        one = copy.copy(args)
+        one.what, one.made = what, None
+        if len(args.what) > 1:
+            print(f"== {what}")
+        code = render_one(one)
+        if code:
+            return code
+        made.append(one.made)
+    if len(made) > 1 and all(made):
+        sid = str(args.what[0]).strip("/").partition("/")[0]
+        names = [str(w).strip("/").partition("/")[2] or "clip" for w in args.what]
+        joined = paths.film_path(sid, "+".join(names), args.profile)
+        if args.wireframe:
+            joined = joined.with_name(joined.stem + ".wireframe.mp4")
+        cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+        for m in made:
+            cmd += ["-i", str(m)]
+        cmd += ["-filter_complex", f"concat=n={len(made)}:v=1:a=0", "-pix_fmt", "yuv420p", "-crf", "18", str(joined)]
+        if subprocess.run(cmd).returncode:
+            print("render: could not join the films (they must have the same resolution)", file=sys.stderr)
+            return 1
+        print(f"Joined {len(made)} films -> {joined}")
+    return 0
+
+
+def render_one(args):
     import shutil
     import subprocess
     from .render import shot as shot_mod, shotlist
@@ -154,12 +247,26 @@ def render(args):
     if args.shot_only:
         return 0
     mp4 = paths.film_path(sid, name, args.profile)
+    if args.wireframe:                                 # outlines drawn straight from the shot data; no Blender
+        from .render import wireframe
+        import time
+        t0, wire = time.time(), mp4.with_name(mp4.stem + ".wireframe.mp4")
+        span = tuple(int(x) for x in args.frames.split(":")) if args.frames else None
+        try:
+            n = wireframe.render(sh, wire, span, out / "wireframe")
+        except FileNotFoundError as exc:
+            print(f"render: {exc}", file=sys.stderr)
+            return 2
+        print(f"{n} frames in {time.time() - t0:.1f} s -> " + (f"{out / 'wireframe'}/" if span else str(wire)))
+        args.made = None if span else wire
+        return 0
     if args.frames_from:
         n = import_frames(Path(args.frames_from).expanduser(), out / "frames")
         if n != sh["frames"]:
             print(f"render: {args.frames_from} has {n} frames, but this film has {sh['frames']}; not building the video", file=sys.stderr)
             return 1
         print(f"Wrote {encode(out / 'frames', mp4, sh['fps'], sh['frames'], film.get('watermark'))}")
+        args.made = mp4
         return 0
     blender = shutil.which("blender")
     if not blender:
@@ -184,6 +291,7 @@ def render(args):
         print(f"Frames are in {out / 'frames'}/")
     elif shutil.which("ffmpeg"):
         print(f"Wrote {encode(out / 'frames', mp4, sh['fps'], sh['frames'], film.get('watermark'))}")
+        args.made = mp4
     return 0
 
 
@@ -202,12 +310,21 @@ def main(argv=None):
     sv = sub.add_parser("serve", help="serve the tactical viewer")
     sv.add_argument("scenario", nargs="?", help="scenario id whose run to open, e.g. incursion03")
     sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--site", action="store_true", help="serve the local copy of the public site (see publish) instead")
+    pb = sub.add_parser("publish", help="put a run on the local copy of the public site and rebuild its landing page (docs/PUBLISH.md)")
+    pb.add_argument("scenario", nargs="?", help="scenario id, e.g. incursion04 (none: just rebuild the landing page)")
+    pb.add_argument("--as", dest="as_name", metavar="NAME", help="publish under this name, beside the scenario's own (to keep a variant)")
+    pb.add_argument("--no-run", action="store_true", help="publish the stored run as it is, even if the scenario or the code has changed since")
+    pb.add_argument("--root", help=argparse.SUPPRESS)
+    up = sub.add_parser("unpublish", help="take a run off the local copy of the public site and rebuild its landing page")
+    up.add_argument("name", help="the name it was published under")
     sv.add_argument("--run", help=argparse.SUPPRESS)                     # older spelling of the positional
     rp = sub.add_parser("report", help="write an after-action analysis report (HTML) for a finished run")
     rp.add_argument("run", help="scenario id, e.g. incursion01 (or a path to a run directory)")
     rp.add_argument("--out", default=None, help="output file (default: report.html in the run)")
     rn = sub.add_parser("render", help="render a film or a clip of a scenario with Blender (see docs/RENDER.md)")
-    rn.add_argument("what", help="<scenario id>/<shot list>, e.g. incursion03/arrival; or just <scenario id> with --sequence or "
+    rn.add_argument("what", nargs="+", help="<scenario id>/<shot list>, e.g. incursion03/arrival (several: one film each, then "
+                                 "one of them all end to end); or just <scenario id> with --sequence or "
                                  "--target/--t0/--t1; or a path to a run directory")
     rn.add_argument("--profile", help="a named set of film settings from the shot list's film.profiles, e.g. preview")
     rn.add_argument("--no-run", action="store_true", help="use the stored run as it is, even if the scenario or the code has changed since")
@@ -227,6 +344,8 @@ def main(argv=None):
     rn.add_argument("--bake", action="store_true", help="write a self-contained .blend (keyframed, textures packed) for a render farm; no rendering")
     rn.add_argument("--frames-from", metavar="DIR_OR_ZIP", help="build the film from frames rendered elsewhere (a folder or zip of images, in order)")
     rn.add_argument("--shot-only", action="store_true", help="write shot.json and stop (no Blender)")
+    rn.add_argument("--wireframe", action="store_true", help="a wireframe preview in seconds, without Blender: hulls as boxes, sails and "
+                                                            "wedges as outlines, same cameras and timing (film: <film>.wireframe.mp4)")
     args = ap.parse_args(argv)
     paths.set_work(args.work)
 
@@ -253,7 +372,10 @@ def main(argv=None):
         return 0
 
     if args.cmd == "serve":
-        return serve(args.port, args.scenario or args.run)
+        return serve_site(args.port) if args.site else serve(args.port, args.scenario or args.run)
+
+    if args.cmd in ("publish", "unpublish"):
+        return publish_cmd(args)
 
     try:
         if args.cmd == "validate":

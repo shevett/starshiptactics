@@ -45,6 +45,7 @@ Runs, frames, Blender files and films go to a working directory outside the chec
 <work>/runs/<id>/                      a simulation run: state, missiles, events, metadata, report
 <work>/renders/<id>/<film>[.<profile>]/  shot data, the Blender scene, frames, a render-farm bake
 <work>/films/<id>_<film>[.<profile>].mp4 finished films
+<work>/site/                           the public site, ready to copy to the web server (docs/PUBLISH.md)
 ```
 
 From a fresh clone, one command rebuilds a film: it runs the simulation if there is no run yet, or if the scenario,

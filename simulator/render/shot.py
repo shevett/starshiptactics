@@ -23,6 +23,42 @@ import yaml
 from . import hulls
 from .interp import Run
 
+# Shape of an impeller wedge: wide open at the bow (the throat), pinched in at the stern (the kilt). Unlike the hulls, which are drawn ship_scale times life size, a wedge is drawn at its true
+# size: width_km across at its wide end, hundreds of times the width of the ship inside it. Everything else is a fraction
+# of that width. Two flat planes, one above and one below the hull, inclined so they are far apart at one end and close
+# at the other, and a sidewall on either flank between them.
+WEDGE = {"width_km": 300.0,                      # across the bow end
+         "half_length": 0.5,                      # the planes run this far ahead of and behind the hull's centre
+         "stern": (0.33, 0.07), "bow": (0.5, 0.2),  # (half width, height above the centreline) of a plane at each end
+         "wall_length": 0.375, "wall_inset": 0.75, "wall_reach": 0.9, "wall_gain": 0.45}
+LOOK_STYLES = ("banded", "earthlike", "rocky", "plain", "texture")
+
+
+def body_look(repo, system, body, kind):
+    """How a planet or moon is painted: its entry in systems/<system>.looks.yaml if it has one, else a default for its
+    type (planets banded, in colours picked from the body's name so each differs; everything else rocky grey).
+    Looks are kept out of the system file itself, so changing one does not make stored runs stale."""
+    import colorsys
+    import hashlib
+    f = Path(repo) / "systems" / f"{system}.looks.yaml"
+    look = dict(((yaml.safe_load(f.read_text()) or {}) if f.is_file() else {}).get(body) or {})
+    if not look:
+        if kind == "planet":
+            h = int(hashlib.sha1(str(body).encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+            look = {"style": "banded", "colours": [list(colorsys.hsv_to_rgb((h + dh) % 1.0, s, v)) for dh, s, v in
+                                                   ((0.0, 0.45, 0.45), (0.03, 0.25, 0.75), (-0.02, 0.5, 0.3), (0.05, 0.15, 0.85), (0.0, 0.4, 0.55))]}
+        else:
+            look = {"style": "rocky", "colour": [0.45, 0.44, 0.42]}
+    if look.get("style") not in LOOK_STYLES:
+        raise ValueError(f"{f.name}: {body}: style must be one of {', '.join(LOOK_STYLES)}")
+    if look["style"] == "texture":
+        tex = Path(repo) / str(look.get("texture"))
+        if not tex.is_file():
+            raise ValueError(f"{f.name}: {body}: no texture file {look.get('texture')} (path from the top of the checkout)")
+        look["texture"] = str(tex.resolve())
+    return look
+
+
 FAR = 2.0e6               # scene units; anything farther is projected onto a shell at this distance
 EASE = {"linear": lambda u: u, "in": lambda u: u * u, "out": lambda u: 1.0 - (1.0 - u) ** 2, "in_out": lambda u: u * u * (3.0 - 2.0 * u)}
 FACTION_RGB = {"red": [1.0, 0.25, 0.2], "blue": [0.3, 0.55, 1.0]}
@@ -103,7 +139,7 @@ def build(run_dir, out_dir, repo, target=None, t0=None, t1=None, speed=15.0, fps
 def build_sequence(run, out_dir, repo, shots, fps=24, target=None, ship_scale=40.0, missile_scale=150.0, missile_length_m=15.0,
                    unit_m=1000.0, resolution=(1280, 720), lens_mm=35.0, flash_s=0.4, kill_flash_s=0.6, debris_cool_s=5.0,
                    n_sparks=80, debris_speed=1.0, debris_spin=1.0, engine="eevee", hero=None,
-                   arrival_build_s=2.0, arrival_emerge_s=0.8, arrival_sail_s=3.5, wedge=True, wedge_idle=1.0 / 3.0):
+                   arrival_build_s=2.0, arrival_emerge_s=0.8, arrival_sail_s=3.5, wedge=True, wedge_idle=1.0 / 3.0, wedge_rise_s=1.0):
     """Write <out_dir>/shot.json for a list of shot specs (see orbit_shot, chase_shot) and return the shot dict.
     flash_s, kill_flash_s and debris_cool_s are in seconds of film. hero: a missile (or several) drawn without the
     cosmetic spread that separates the missiles of a salvo."""
@@ -152,9 +188,10 @@ def build_sequence(run, out_dir, repo, shots, fps=24, target=None, ship_scale=40
             age = [film_age(fr["shot"], fr["t"], run.arrive[s][0]) for fr in F]
             if any(-arrival_build_s <= a <= arrival_emerge_s + arrival_sail_s for a in age):
                 ships[-1]["arrive_film"] = age
-        # impeller wedge: per frame, its brightness and how far its pattern has flowed. Up on every live ship; after an
-        # arrival it comes up as the sails thin out. A drive that is up but not pushing shows at wedge_idle of full
-        # brightness; it brightens, and its pattern flows faster, the harder the ship accelerates.
+        # impeller wedge: per frame, its brightness and how far its pattern has flowed. Up on every live ship, at
+        # wedge_idle of full brightness while it is not pushing; it brightens, and its pattern flows faster, the harder
+        # the ship accelerates. After an arrival it comes up as the sails thin out; a ship that holds after arriving
+        # (hold_s) shows no wedge at all until it gets under way, then it comes up over wedge_rise_s of film.
         if wedge:
             w, flow = [], 0.0
             for k, (a, fr) in enumerate(zip(st, F)):
@@ -163,6 +200,8 @@ def build_sequence(run, out_dir, repo, shots, fps=24, target=None, ship_scale=40
                 if s in run.arrive:
                     since = film_age(fr["shot"], fr["t"], run.arrive[s][0]) - arrival_emerge_s
                     up *= float(np.clip((since - 0.6 * arrival_sail_s) / (0.4 * arrival_sail_s + 0.5), 0.0, 1.0))
+                if s in run.underway:
+                    up *= float(np.clip(film_age(fr["shot"], fr["t"], run.underway[s][0]) / wedge_rise_s, 0.0, 1.0))
                 flow += (0.2 + 1.0 * push) / fps
                 w.append([round(up * (wedge_idle + (1.0 - wedge_idle) * push), 4), round(flow, 4)])
             ships[-1]["wedge"] = w
@@ -179,7 +218,8 @@ def build_sequence(run, out_dir, repo, shots, fps=24, target=None, ship_scale=40
         if run.info[b].get("type") == "star":
             sun_dir = [(-np.array(p) / np.linalg.norm(p)).tolist() for p in loc]     # direction the sunlight travels
         if max(r / max(np.linalg.norm(p), 1e-9) for r, p in zip(rad, loc)) > 2e-4:    # skip bodies too small to see
-            bodies.append({"id": b, "type": run.info[b].get("type"), "loc": loc, "radius": rad})
+            bodies.append({"id": b, "type": run.info[b].get("type"), "loc": loc, "radius": rad,
+                           "look": body_look(repo, run.meta.get("system"), b, run.info[b].get("type"))})
 
     # missiles. One that barely moves across the scene during a frame is drawn as a model; a fast one as the streak it
     # covers during the frame. The missiles of a salvo share one position in the simulation, so the models are spread
@@ -320,7 +360,8 @@ def build_sequence(run, out_dir, repo, shots, fps=24, target=None, ship_scale=40
             "missile_mesh": {"verts": v, "faces": f_, "scale": missile_scale / unit_m, "length": mlen},
             "resolution": list(resolution), "lens_mm": lens_mm, "lens_max": max(c["lens"] for c in cams), "engine": engine, "far": FAR,
             "faction_rgb": FACTION_RGB, "debris_speed": debris_speed, "debris_spin": debris_spin, "debris_cool_s": debris_cool_s,
-            "arrival": {"build_s": arrival_build_s, "emerge_s": arrival_emerge_s, "sail_s": arrival_sail_s},
+            "wedge_shape": {**WEDGE, "size": WEDGE["width_km"] * 1000.0 / unit_m},   # size: the width in scene units
+             "arrival": {"build_s": arrival_build_s, "emerge_s": arrival_emerge_s, "sail_s": arrival_sail_s},
             "dims": dims, "sparks": sparks, "meshes": meshes, "ships": ships, "bodies": bodies, "sun_dir": sun_dir,
             "streaks": streaks, "models": models, "flashes": flashes, "camera": cams, "out_dir": str(out_dir.resolve())}
     (out_dir / "shot.json").write_text(json.dumps(shot))

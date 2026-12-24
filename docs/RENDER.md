@@ -122,6 +122,8 @@ locally with no script: `blender -b <file>.blend -a`. Re-bake after any change t
 
 | option | meaning |
 |---|---|
+| `--wireframe` | a wireframe preview without Blender, in seconds: hulls as boxes (bow face crossed), rings and sails as circles, wedges as outlines, stars as dots, the Sun as a marker, with the timecode on screen. Same cameras, timing and sizes as the real render, so it shows where everything is in frame and when; it does not show brightness, glow or flare. Writes `films/<id>_<film>.wireframe.mp4`; with `--frames a:b`, PNGs in the render folder's `wireframe/` |
+| several names | `render incursion04/01-arrival incursion04/02-picket` renders each film as usual, then joins them end to end, in the order given, into `films/<id>_<film>+<film>.mp4`. Works with `--wireframe` and `--profile`. The films must have the same resolution |
 | `--profile` | a named set of film settings from the shot list (`film.profiles`), such as `preview`; it gets its own render folder and film |
 | `--no-run` | do not re-run the simulation, even if the stored run is out of date |
 | `--shots` | a shot list file kept somewhere else (the options below that set a window or camera apply to single shots only) |
@@ -188,12 +190,20 @@ on the event: `arrive: {event: hyper_arrival, ship: red_majestics-002}`, then `f
 `start: arrive - 2.5` (`scenarios/incursion02/shots/arrival.yaml`). This is cosmetic: ring and sail sizes are set for
 the look, in hull lengths, and nothing about them is simulated.
 
-**Impeller wedges.** Every live ship has two flat planes of violet and blue wisps, one above and one below the hull,
-far apart at the stern and closing toward the bow, and a fainter sidewall on either flank between them (pattern after
+**Planets and moons.** How a body is painted comes from `systems/<system>.looks.yaml`, one entry per body:
+`{style: banded, colours: [[r, g, b], ...], bands: 13}` (soft bands by latitude), `{style: earthlike}` (seas, land, ice
+caps and cloud), `{style: rocky, colour: [r, g, b]}` (mottled), `{style: plain, colour: [r, g, b]}`, or
+`{style: texture, texture: images/some_map.jpg}` (an image wrapped round the globe, longitude across). A body that is
+not listed gets a default: planets banded in colours picked from the name, everything else grey rock. The simulation
+does not read these files, so changing a look never forces a re-run. The star is always a glowing ball.
+
+**Impeller wedges.** Every live ship has two flat planes of violet and blue wisps, one above and one below the hull, The wedge is drawn at its true size (300 km across the bow end; `WEDGE` in `simulator/render/shot.py`), not scaled up with the hull.
+far apart at the bow and closing toward the stern, and a fainter sidewall on either flank between them (pattern after
 `images/Capital Ship Through an Impeller Wedge.png`). A wedge that is up on a ship that is not accelerating shows at a third
 of full brightness (`wedge_idle` in `build_sequence`); the wisps slide aft faster, and brighten to full, the harder
 the ship accelerates (as a fraction of the hardest it accelerates in the run). A ship that holds after arriving
-(`hold_s` in the scenario) brightens over a second and a half as it gets under way. After an arrival the wedge comes up as the sails
+(`hold_s` in the scenario) shows no wedge at all until it gets under way; then it comes up and brightens over about
+a second and a half. After an arrival the wedge comes up as the sails
 thin out. It goes out when the ship is destroyed. `wedge=False` in `build_sequence` turns it off. Cosmetic: the planes
 are 1.6 hull lengths long and four to six beams wide, not the books' kilometres-wide ones. The shape is the `WEDGE`
 table in `blender_scene.py`.
