@@ -1,0 +1,86 @@
+# The Combine has had its eyes on Samson for years: a rich industrial moon of the gas giant Peltin Beta. Fine pickings.
+# Three Prince Consorts are halfway between Samson and the hyper limit when four Reliants arrive just outside it. The
+# cruisers must choose: run home and defend Samson, or go out and meet them. An hour later four more Reliants arrive, off
+# to one side: a second wave for a defended Samson, or a clear run at one left open. BASIC LAYOUT ONLY: everyone simply
+# flies for Samson. The battlegroups' tactics (doctrine) are still to be written.
+#
+# Layout (system axes, star at the origin, Beta and Samson on the +x side), distance from the star in millions of km:
+#   Samson about 280 | cruisers 360 | hyper limit 435.3 | first group 438 | second group 438, 15 degrees round
+scenario:
+  id: system-takeover
+  # title and summary: what the public site's landing page says about this run (python3 -m simulator publish)
+  title: Raiders Take Samson
+  summary: >-
+    Three Prince Consort class heavy cruisers are doing maneuvers, heading in-system. Two battlegroups
+    of Reliants jump in, with the cruisers caught between the hyper limit and the planet.  The goal
+    of the raiders is a planetary takeover.  Only the cruisers stand between them.
+  system: peltin_system
+  random_seed: 62241
+  time_step_s: 1.0
+  duration_s: 36000                  # long enough for a cripple to limp out to the hyper limit
+  snapshot_interval_s: 10
+  orbital_phase_strategy: random
+  sensors:
+    detection_range_km: 10000000     # PLACEHOLDER (see docs/OPEN_QUESTIONS.md)
+    hyper_arrivals_anywhere: true    # both sides notice ships dropping out of hyperspace, at any distance, at once
+  orbital_phase_deg:
+    peltin_beta: 0
+    samson: 0                        # on the side of Beta facing away from the star, toward the arriving ships
+
+factions:
+  - id: red
+  - id: blue
+
+units:
+  - group: blue_cruisers
+    faction: blue
+    class: prince_consort
+    count: 3
+    position_km: {x: 360000000, y: 0, z: 0}            # halfway between Samson and the hyper limit
+    velocity_km_s: {x: -500, y: 0, z: 0}               # already heading in-system
+    orientation:
+      forward_vector: [-1, 0, 0]
+    formation:
+      type: line_abreast
+      spacing_km: 400
+    mission:
+      objective: {type: transit_to_orbit, body: samson, altitude_km: 5000}
+    engagement: {mode: fire_at_will, missile: standard_nuclear}
+
+  - group: red_first
+    faction: red
+    class: reliant
+    count: 4
+    position_km: {x: 438000000, y: 2000000, z: 0}      # just outside the hyper limit, straight out from the cruisers
+    velocity_km_s: {x: 0, y: 0, z: 0}
+    orientation:
+      forward_vector: [-1, 0, 0]
+    formation:
+      type: line_abreast
+      spacing_km: 400
+    arrival: {type: hyper_translation, time_s: 0, stagger_s: [0, 2, 1, 3], hold_s: 10}
+    mission:
+      objective: {type: transit_to_orbit, body: samson, altitude_km: 7000}
+    engagement: {mode: fire_at_will, missile: standard_nuclear}
+
+  - group: red_second
+    faction: red
+    class: reliant
+    count: 4
+    position_km: {x: 423075000, y: 113363000, z: 0}    # just outside the hyper limit, 15 degrees round from the first
+    velocity_km_s: {x: 0, y: 0, z: 0}
+    orientation:
+      forward_vector: [-0.785, -0.619, 0]              # bows toward Beta
+    formation:
+      type: line_abreast
+      spacing_km: 400
+    arrival: {type: hyper_translation, time_s: 3600, stagger_s: [0, 2, 1, 3], hold_s: 10}     # an hour after the first
+    mission:
+      objective: {type: transit_to_orbit, body: samson, altitude_km: 9000}
+    engagement: {mode: fire_at_will, missile: standard_nuclear}
+
+termination:
+  - type: duration_reached
+  # survivors have settled (hulks and departed ships do not count); then run on for linger_s so the replay shows them in orbit
+  - type: all_objectives_complete
+    linger_s: 2700

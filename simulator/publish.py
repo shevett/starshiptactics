@@ -5,12 +5,15 @@
         banner.png
         viewer/index.html       the tactical viewer
         runs/<name>/            metadata.json state.jsonl events.jsonl missiles.jsonl report.html card.json
+        runs/<name>/files.html  the scenario, system, class and rules files the run was made from, to read
+        runs/<name>/source/     the same files as they are
 
 <work>/site/ is the master copy: it is built here and copied to the web server by hand (the command prints the rsync
 line). A run is on the site only if it was published, under one name, so publishing again replaces it; --as gives the
 same run a second name, to keep a variant beside it. Nothing here deletes anything on the server.
 """
 import datetime
+import hashlib
 import html
 import json
 import os
@@ -91,8 +94,71 @@ def card(run, name, title, summary, when):
             "missiles": (meta.get("missiles") or {}).get("launched", 0)}
 
 
-def publish(run, name, title, summary, now=None):
-    """Put a finished run on the local site under `name` (replacing what was there) and rebuild the landing page."""
+SECTIONS = (("scenarios", "Scenario", "The engagement: who is where, their orders, and when it ends."),
+            ("systems", "System", "The star, its planets and moons, and the hyper limit."),
+            ("classes", "Ships and missiles", "What each class of ship, missile and station can do."),
+            ("rules", "Rules", "How ships navigate, sense, decide and fight."))
+_KEY = re.compile(r"^(\s*(?:-\s+)?)([A-Za-z_][\w.-]*)(:)(?=\s|$)")
+
+
+def _yaml_html(text):
+    """YAML as HTML: escaped, with comments and keys marked so they can be coloured. Nothing in it is interpreted."""
+    out = []
+    for line in text.splitlines():
+        cut = len(line)
+        if line.lstrip().startswith("#"):
+            cut = len(line) - len(line.lstrip())
+        elif " #" in line and '"' not in line and "'" not in line:     # a trailing comment; left alone if the line has quotes
+            cut = line.index(" #")
+        body, note = line[:cut], line[cut:]
+        m = _KEY.match(body)
+        body = (html.escape(m.group(1)) + f'<b>{html.escape(m.group(2))}</b>:' + html.escape(body[m.end():])) if m else html.escape(body)
+        out.append(body + (f"<i>{html.escape(note)}</i>" if note else ""))
+    return "\n".join(out)
+
+
+def write_sources(dest, meta, sources, title):
+    """Copy the files a run was made from into its folder and write files.html, the page that shows them.
+    `sources` maps each name in the run's record to the file on disk. A file that no longer matches the run's record
+    (the run was published with --no-run after an edit) is left out and named on the page, so the page never shows
+    a file as the run's input when it is not."""
+    want = meta.get("source_file_sha256") or {}
+    shown, absent = {}, []
+    for key in want:
+        f = sources.get(key)
+        raw = Path(f).read_bytes() if f and Path(f).is_file() else None
+        if raw is None or hashlib.sha256(raw).hexdigest() != want[key]:
+            absent.append(key)
+            continue
+        out = dest / "source" / key
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(raw)
+        shown[key] = raw.decode("utf-8", "replace")
+    e, parts, used = html.escape, [], set()
+    for folder, heading, blurb in SECTIONS + (("", "Other", ""),):
+        mine = [k for k in shown if k not in used and k.split("/")[0] == folder] if folder else [k for k in shown if k not in used]
+        used.update(mine)
+        if not mine:
+            continue
+        files = "".join(f'<details{" open" if folder == "scenarios" else ""}><summary><span>{e(k)}</span>'
+                        f'<small>{len(shown[k].splitlines()):,} lines &middot; <a href="source/{e(k)}">raw</a></small></summary>'
+                        f'<pre>{_yaml_html(shown[k])}</pre></details>' for k in mine)
+        parts.append(f'<section><h2>{e(heading)}</h2><p class="blurb">{e(blurb)}</p>{files}</section>')
+    if absent:
+        parts.append('<section><h2>Not shown</h2><p class="blurb">These files have changed since this run was made, so they are left out: '
+                     + ", ".join(e(k) for k in absent) + ".</p></section>")
+    page = (TEMPLATES / "files.html").read_text()
+    for key, value in (("{{TITLE}}", e(title)), ("{{SCENARIO}}", e(str(meta.get("scenario_id")))), ("{{COUNT}}", f"{len(shown)} FILE{'' if len(shown) == 1 else 'S'}"),
+                       ("{{NAME}}", e(dest.name)),
+                       ("{{SECTIONS}}", "\n".join(parts) or '<p class="blurb">No files were recorded for this run.</p>')):
+        page = page.replace(key, value)
+    (dest / "files.html").write_text(page)
+    return len(shown), absent
+
+
+def publish(run, name, title, summary, now=None, sources=None):
+    """Put a finished run on the local site under `name` (replacing what was there) and rebuild the landing page.
+    sources: the files the run was made from, by their names in the run's record (see write_sources)."""
     run, name = Path(run), check_name(name)
     for f in RUN_FILES[:3]:
         if not (run / f).is_file():
@@ -106,7 +172,10 @@ def publish(run, name, title, summary, now=None):
         if (run / f).is_file():
             shutil.copy2(run / f, dest / f)
     when = (now or datetime.datetime.now()).strftime("%Y-%m-%d %H:%M")
-    (dest / "card.json").write_text(json.dumps(card(run, name, title, summary, when), indent=1))
+    about = card(run, name, title, summary, when)
+    if sources is not None:
+        about["files"], about["files_changed"] = write_sources(dest, json.loads((run / "metadata.json").read_text()), sources, title)
+    (dest / "card.json").write_text(json.dumps(about, indent=1))
     rebuild()
     return dest
 
@@ -160,7 +229,7 @@ def _card_html(c):
         <div><dt>Missiles</dt><dd>{f"{fired:,} launched" if fired else "none fired"}</dd></div>
         <div class="wide"><dt>Outcome</dt><dd>{outcome}</dd></div>
       </dl>
-      <nav><a class="btn go" href="viewer/?run=runs/{name}">&#9654; Watch the replay</a><a class="btn" href="runs/{name}/report.html">After-action report</a></nav>
+      <nav><a class="btn go" href="viewer/?run=runs/{name}">&#9654; Watch the replay</a><a class="btn" href="runs/{name}/report.html">After-action report</a>{f'<a class="btn" href="runs/{name}/files.html">Scenario files</a>' if c.get("files") else ""}</nav>
     </article>'''
 
 

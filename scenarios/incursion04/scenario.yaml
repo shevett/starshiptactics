@@ -59,4 +59,7 @@ units:
 
 termination:
   - type: duration_reached
-  - type: all_objectives_complete   # battle over: survivors have settled (hulks and departed ships do not count)
+  # battle over: survivors have settled (hulks and departed ships do not count). linger_s: then run on for this long,
+  # so the replay ends with the raiders riding their orbit instead of stopping the second the last one arrives.
+  - type: all_objectives_complete
+    linger_s: 2700

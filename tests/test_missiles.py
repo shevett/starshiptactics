@@ -46,9 +46,21 @@ class Firing(unittest.TestCase):
             self.assertEqual(times[0], 0.0)
             self.assertTrue(all(b - a >= 30.0 for a, b in zip(times, times[1:])))        # doctrine salvo interval
             per_salvo = [sum(1 for e in launches if e["t"] == t) for t in times]
-            self.assertTrue(all(n == 10 for n in per_salvo))                            # doctrine salvo_size
+            self.assertTrue(all(n == 20 for n in per_salvo))                            # doctrine salvo_size all: every launcher
             self.assertEqual(sim.batteries[0][0]["magazine"], 1200 - len(launches))
             self.assertTrue(all(e["actor_id"] == "r-001" and e["data"]["target_id"] == "b-001" for e in launches))
+
+    def test_salvo_follows_the_launcher_count_unless_held_back(self):
+        for engage, first in ((FIRE, {"r-001": 52, "b-001": 20}), ({**FIRE, "salvo_size": 6}, {"r-001": 6, "b-001": 6})):
+            with tempfile.TemporaryDirectory() as d:
+                units = [unit("r", "red", **{"class": "reliant"}, engagement=engage),
+                         unit("b", "blue", pos=(1e8 + 5e5, 0, 0), **{"class": "prince_consort"}, engagement=engage)]
+                cfg = load_config(write_scenario(d, scenario={"duration_s": 20}, units=units), REPO)
+                Simulation(cfg).run(Path(d) / "o")
+                ev = jsonl(Path(d) / "o" / "events.jsonl")
+                t0 = min(e["t"] for e in ev if e["type"] == "missile_launch")
+                got = {s: sum(1 for e in ev if e["type"] == "missile_launch" and e["t"] == t0 and e["actor_id"] == s) for s in first}
+                self.assertEqual(got, first)
 
     def test_same_faction_is_never_targeted_or_hit(self):
         with tempfile.TemporaryDirectory() as d:
@@ -80,6 +92,19 @@ class Damage(unittest.TestCase):
             ship = [o for o in last["objects"] if o["id"] == "b-001"][0]
             self.assertAlmostEqual(ship["integrity"], sim.integrity[1], places=5)
 
+    def test_a_heavier_ship_takes_proportionally_more_hits(self):
+        with tempfile.TemporaryDirectory() as d:
+            units = [unit(c[:3], "red", pos=(1e8 + k * 1e6, 0, 0), **{"class": c}) for k, c in enumerate(("prince_consort", "battlecruiser", "majestic"))]
+            sim = Simulation(load_config(write_scenario(d, units=units), REPO))
+            sim.emit = lambda *a: None
+            hit = lambda k: {"ship_index": k, "damage": 0.4, "t": 0.0, "missile_id": "m", "launcher_id": "x", "range_m": 200.0,
+                             "position_m": np.zeros(3), "missile_class": "standard_nuclear"}
+            sim._resolve_missile_events([hit(0), hit(1), hit(2)], [], [])
+            self.assertAlmostEqual(sim.integrity[1], 0.6)                              # the reference mass: damage as listed
+            harm = [-np.log(x) for x in sim.integrity]
+            self.assertAlmostEqual(harm[0] / harm[1], 8.0e8 / 2.465e8, places=6)
+            self.assertAlmostEqual(harm[2] / harm[1], 8.0e8 / 6.7505e9, places=6)
+
     def test_missiles_are_accounted_for(self):
         with tempfile.TemporaryDirectory() as d:
             sim, _, ev = duel(d, red_engage=FIRE)
@@ -92,7 +117,7 @@ class Damage(unittest.TestCase):
             rows = jsonl(out / "missiles.jsonl")
             self.assertTrue(rows)
             self.assertEqual(rows[0]["t"], 0.0)
-            self.assertEqual(len(rows[0]["missiles"]), 10)
+            self.assertEqual(len(rows[0]["missiles"]), 20)
 
 
 class Determinism(unittest.TestCase):

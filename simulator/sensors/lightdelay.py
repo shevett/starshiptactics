@@ -64,6 +64,7 @@ class SensorNet:
         self.lose_factor = lose_range_factor
         self.stale = {f: {} for f in factions}    # last track of contacts that have been lost
         self.departed = None                      # optional bool array (engine-owned): ships that have left via the hyper limit
+        self.destroyed = None                     # optional bool array (engine-owned): hulks, which can be seen but see nothing
         self.ids = ship_ids
         self.fac = ship_factions
         self.factions = factions
@@ -71,10 +72,29 @@ class SensorNet:
         self.emit = emit
         self.tracks = {f: {} for f in factions}   # faction -> target idx -> track dict
 
+    def _observers(self, faction):
+        """Ships of a faction that can sense: still on the field and not a hulk."""
+        return [i for i, x in enumerate(self.fac) if x == faction
+                and not (self.departed is not None and self.departed[i])
+                and not (self.destroyed is not None and self.destroyed[i])]
+
+    def hyper_footprint(self, t, j, pos):
+        """Tell every other faction with a ship to sense it that ship j has just dropped out of hyperspace, at once and
+        at any range: gravitic sensing is faster than light, as in the books. It says where and when, once. It is not a
+        contact: no track is made, so nothing can be steered or fired on it until ordinary sensors pick the ship up."""
+        for f in self.factions:
+            observers = self._observers(f)
+            if f == self.fac[j] or not observers:
+                continue
+            i = min(observers, key=lambda k: float(np.linalg.norm(pos[k] - pos[j])))
+            self.emit(t, "hyper_footprint", f"faction:{f}", {
+                "faction": f, "target_id": self.ids[j], "observer_id": self.ids[i],
+                "range_m": round(float(np.linalg.norm(pos[i] - pos[j])), 1), "position_m": [round(float(c), 1) for c in pos[j]]})
+
     def update(self, t, pos, emit_events=True):
         for f in self.factions:
             gone = self.departed if self.departed is not None else ()
-            observers = [i for i, x in enumerate(self.fac) if x == f and not (len(gone) and gone[i])]
+            observers = self._observers(f)
             for j, tf in enumerate(self.fac):
                 if tf == f or not observers:
                     continue

@@ -52,7 +52,7 @@ class MissionControl:
         sim = self.sim
         self.bp, self.bv = bp, bv
         for g, mission in self.missions.items():
-            live = [i for i in self.members[g] if not sim.departed[i] and not sim.destroyed[i]]
+            live = [i for i in self.members[g] if not sim.departed[i] and not sim.destroyed[i] and not sim.broken_off[i]]
             if not live:
                 continue
             c, cv = sim.P[live].mean(axis=0), sim.V[live].mean(axis=0)

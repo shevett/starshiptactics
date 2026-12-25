@@ -11,6 +11,7 @@ from .physics.dynamics import FORWARD, gravity, normalize, quat_between, rotate,
 from .physics.orbits import Ephemeris
 from .paths import code_hash
 from .units import G0
+from .doctrine import escape
 from .doctrine.mission import MissionControl
 from .sensors.lightdelay import History, SensorNet
 from .weapons.missiles import MissileSwarm
@@ -35,6 +36,7 @@ class Simulation:
         self.n_seg = int(nd["body_path_segments"])
         self.tau = max(float(nd["velocity_gain_time_s"]), cfg.time_step_s)
         self.orbit_tol = {"radius": nd["orbit_radius_tolerance_frac"], "ecc": nd["orbit_eccentricity_tolerance"]}
+        self.orbit_group_wait = float(nd["orbit_group_wait_s"])
         self.tol_pos = nd["arrival_position_tolerance_km"] * 1000.0
         self.tol_vel = nd["arrival_speed_tolerance_m_s"]
         self.align_tol = math.radians(simd["attitude_control"]["alignment_tolerance_deg"])
@@ -123,6 +125,11 @@ class Simulation:
         self.departed = np.zeros(len(ids), bool)      # left the field through the hyper limit (frozen, untargetable)
         self.destroyed = np.zeros(len(ids), bool)     # structurally dead: a drifting hulk (no thrust, steering or fire)
         self.departing = np.zeros(len(ids), bool)     # currently trying to leave; crossing the limit then removes the ship
+        # how many times the hits of a reference-mass ship each one takes for the same harm (doctrine toughness_reference_mass_kg)
+        ref = self.doc.get("toughness_reference_mass_kg")
+        self.toughness = np.ones(len(ids)) if ref is None else np.where(np.isnan(self.mass), 1.0, self.mass / float(ref))
+        self.broken_off = np.zeros(len(ids), bool)    # too badly hurt to go on: left its group, running for the hyper limit alone
+        self.run_heading = {}                         # ship -> (time planned, heading), for those
         # ships arriving from hyperspace: off the field (held at their arrival state, like a departed ship) until arrive_t
         self.arrive_t, self.arrive_delay = np.array(arrive, float).reshape(-1, 2).T.copy()
         self.pending = ~np.isnan(self.arrive_t)
@@ -187,7 +194,7 @@ class Simulation:
                         return a_av, "avoidance", f"ship:{others[2][k]}"
 
         # 2. mission behaviour (engage) takes precedence over the objective; the objective resumes when it ends
-        beh = self.mission.behavior.get(self.grp[i]) if self.mission else None
+        beh = self._group_behavior(i)
         if beh is not None:
             cmd = (self._withdraw_command(i, beh) if beh["kind"] == "withdraw"
                    else self._engage_command(i, beh, t, grav_i))
@@ -208,7 +215,7 @@ class Simulation:
         elif otype == "transit_to_orbit":
             return self._orbit_command(i, t, bp, bv, grav_i)
         elif otype == "transit_to_hyper_limit":
-            return self._departure_command(i, bp, obj)
+            return self._departure_command(i, t, bp, bv, obj)
         elif otype == "hold_position":
             a = guidance.velocity_tracking(vel, np.zeros(3), self.tau, amax)
             if not obj["complete"] and speed < self.tol_vel:
@@ -222,17 +229,52 @@ class Simulation:
         mode = "trim" if an < 0.05 * amax else ("accelerate" if np.dot(a, vel) >= 0 else "brake")
         return a - grav_i, mode, None      # feed-forward: cancel local gravity so ships can hold a position
 
-    def _departure_command(self, i, bp, obj):
+    def _departure_command(self, i, t, bp, bv, obj):
         """Burn flat out away from the star (or along the objective's fixed heading) until the hyper limit is crossed.
 
         Nothing has to stop at the limit, so there is no braking curve: the ship turns, then thrusts. Collision and
         exclusion-zone safety (step 1 of _navigate) still takes precedence over this command."""
         self.departing[i] = True
-        if obj.get("heading") is not None:
+        if self.broken_off[i]:
+            d = self._run_heading(i, t, bp, bv)
+        elif obj.get("heading") is not None:
             d = np.array(obj["heading"], float)
         else:
             d = normalize(self.P[i] - bp[self.star])
         return d * self.amax[i], "accelerate", None
+
+    def _group_behavior(self, i):
+        """What ship i's group is doing instead of its objective (engage / withdraw), or None. Not for a ship that has broken off."""
+        return self.mission.behavior.get(self.grp[i]) if self.mission and not self.broken_off[i] else None
+
+    def _break_off(self, i, t):
+        """Ship i is too badly hurt to go on (doctrine break_off_integrity): it leaves its group and runs for the hyper limit."""
+        if self.broken_off[i] or self.cfg.hyper_limit_m is None or self.star is None or self.objs[i].get("type") == "transit_to_hyper_limit":
+            return
+        self.broken_off[i] = True
+        self.emit(t, "break_off", self.ids[i], {"group": self.grp[i], "integrity": round(float(self.integrity[i]), 6),
+                                                "abandoned": self.objs[i].get("type")})
+        self.objs[i] = {"type": "transit_to_hyper_limit", "complete": False, "phase": "approach"}
+
+    def _run_heading(self, i, t, bp, bv):
+        """Heading for a ship running for the limit alone: the quickest way out that keeps clear of the hostiles its side can
+        see, else the quickest way out at all, else straight away from the star. Planned afresh now and then."""
+        cfg = self.cfg.doctrine["doctrine"]["escape"]
+        old = self.run_heading.get(i)
+        if old and t - old[0] < float(cfg["update_interval_s"]) - 1e-9:
+            return old[1]
+        heads = escape.candidate_headings(int(cfg["ring_headings"]), float(cfg["elevation_deg"]))
+        foes = [(p, v, float(self.reach[j]) * float(cfg["envelope_factor"])) for j, p, v in self.sensors.known_others(self.fac[i], t)
+                if self.integrity[j] > self.doc["assumed_dead_integrity"]]
+        for hostiles in (foes, []):
+            res = escape.assess(self.P[i], self.V[i], bp[self.star], self.cfg.hyper_limit_m, float(self.amax[i]), float(self.rate[i]),
+                                rotate(self.Q[i], FORWARD), hostiles, heads, float(cfg["sample_step_s"]), float(cfg["max_path_s"]),
+                                float(cfg["margin_cap_s"]), bodies=(bp, bv, self.excl * float(cfg.get("body_margin", 1.1))))
+            if res["exists"]:
+                break
+        d = res["heading"] if res["exists"] else normalize(self.P[i] - bp[self.star])
+        self.run_heading[i] = (t, d)
+        return d
 
     def _withdraw_command(self, i, beh):
         """Burn flat out along the heading the group's escape assessment chose (it is refreshed while a route exists)."""
@@ -246,13 +288,15 @@ class Simulation:
             if g == group and obj.get("type") == "transit_to_orbit" and not self.departed[i]:
                 obj["complete"], obj["phase"] = False, "approach"
                 obj.pop("ready", None)
+                obj.pop("ready_t", None)
         for i, g in enumerate(self.grp):
-            if g == group:
+            if g == group and not self.broken_off[i]:
                 self.departing[i] = False                  # an abandoned withdrawal must not still count as a departure
         self.anchors = {k: v for k, v in self.anchors.items() if k[0] != group}
 
     def _check_arrivals(self, t, star_pos):
         """A ship whose arrival time has come drops out of hyperspace at its start state (event hyper_arrival)."""
+        arrived = []
         for i in np.nonzero(self.pending & (self.arrive_t <= t + 1e-9))[0]:
             self.pending[i] = False
             self.departed[i] = False
@@ -263,6 +307,10 @@ class Simulation:
             if self.cfg.hyper_limit_m is not None:
                 data["hyper_limit_m"] = round(self.cfg.hyper_limit_m, 1)
             self.emit(t, "hyper_arrival", self.ids[i], data)
+            arrived.append(i)
+        if (self.cfg.scenario.get("sensors") or {}).get("hyper_arrivals_anywhere"):
+            for i in arrived:
+                self.sensors.hyper_footprint(t, i, self.P)
 
     def _check_departures(self, t, star_pos):
         """A departing ship that has reached the hyper limit leaves the field (event hyper_departure)."""
@@ -306,6 +354,12 @@ class Simulation:
         mode = "trim" if an < 0.05 * self.amax[i] else ("accelerate" if np.dot(a, w) >= 0 else "brake")
         return a, mode, None
 
+    def _formation(self, i):
+        """The ships that ship i manoeuvres with: its group, less hulks, ships that have broken off and ships that have left
+        through the hyper limit (nobody waits for those). Ships still due out of hyperspace count: they are coming."""
+        return [j for j in range(len(self.ids)) if self.grp[j] == self.grp[i]
+                and not self.destroyed[j] and not self.broken_off[j] and (self.pending[j] or not self.departed[j])]
+
     def _orbit_command(self, i, t, bp, bv, grav_i):
         """Two phases: brake to rest relative to the body at the orbit radius, then burn to circular speed."""
         obj = self.objs[i]
@@ -331,7 +385,7 @@ class Simulation:
             # ships do not chase a target that moves with them); each ship keeps its formation offset.
             key = (self.grp[i], o["body"])
             if key not in self.anchors:
-                members = [j for j in range(len(self.ids)) if self.grp[j] == self.grp[i]]
+                members = self._formation(i)
                 mean_rel = np.mean([self.P[j] for j in members], axis=0) - bp[b]
                 self.anchors[key] = orbits.capture_direction(mean_rel, n)
             u_c = self.anchors[key]
@@ -342,10 +396,14 @@ class Simulation:
             a = guidance.transit_command(rel, w, u_c * r_orb + slot, amax, self.tau, math.pi / self.rate[i], self.margin)
             if abs(rmag - r_orb) < max(self.tol_pos, 0.5 * tol["radius"] * r_orb) and np.linalg.norm(w) < 0.1 * vc:
                 obj["ready"] = True
+                obj.setdefault("ready_t", t)
             # the whole group burns together: a ship that started early would drive into its neighbour
-            members = [j for j in range(len(self.ids)) if self.grp[j] == self.grp[i]]
-            if all(self.objs[j].get("ready") or self.objs[j]["complete"] for j in members):
-                for j in members:
+            members = self._formation(i)
+            # ... but not for ever: a cripple may be an hour behind, so after a while those who are here go without it
+            here = [j for j in members if self.objs[j].get("ready") or self.objs[j]["complete"]]
+            waited = max([t - self.objs[j]["ready_t"] for j in here if not self.objs[j]["complete"] and "ready_t" in self.objs[j]] or [0.0])
+            if len(here) == len(members) or waited >= self.orbit_group_wait:
+                for j in here:
                     if self.objs[j]["phase"] == "approach" and not self.objs[j]["complete"]:
                         self.objs[j]["phase"] = "insertion"
                         self.emit(t, "maneuver_command", self.ids[j], {"mode": "orbit_insertion", "body": o["body"]})
@@ -400,6 +458,10 @@ class Simulation:
         snap_every = int(round(cfg.snapshot_interval_s / dt))
         stop_at = [x.get("at_s") for x in cfg.terminations if x.get("type") == "scripted_stop"]
         all_complete = any(x.get("type") == "all_objectives_complete" for x in cfg.terminations)
+        # linger_s: keep going this long after everything has settled, so the ending can be watched (ships in their
+        # orbits, not a cut on the second the last one arrives). If something stirs in that time the wait starts over.
+        linger = max([float(x.get("linger_s") or 0.0) for x in cfg.terminations if x.get("type") == "all_objectives_complete"] or [0.0])
+        settled_at = None
         nships = len(self.ids)
         hist = History(n_steps, nships, dt, self.P, self.V)
         interval = cfg.sim["simulation"]["sensors"]["observation_interval_s"]
@@ -410,6 +472,7 @@ class Simulation:
                                  detection_range_m=None if det_km is None else float(det_km) * 1000.0,
                                  lose_range_factor=float(sens_cfg.get("lose_range_factor", 1.2)))
         self.sensors.departed = self.departed
+        self.sensors.destroyed = self.destroyed
         missions = {g.id: g.mission for g in cfg.groups if g.mission and g.mission["reactions"]}
         self.mission = MissionControl(self, missions, cfg.doctrine["doctrine"]["contact"], cfg.doctrine["doctrine"]["escape"],
                                       self.doc["assumed_dead_integrity"], self.emit) if missions else None
@@ -436,7 +499,11 @@ class Simulation:
                                                                   "transit_to_hyper_limit")]
                     busy = {g for g, b in self.mission.behavior.items()} if self.mission else set()    # engaging / withdrawing
                     settled = all(o["complete"] and self.grp[i] not in busy for i, o in enumerate(self.objs) if o in active)
-                    terminate = terminate or (bool(active) and settled and not self.pending.any())      # not while ships are still due
+                    if bool(active) and settled and not self.pending.any():                              # not while ships are still due
+                        settled_at = t if settled_at is None else settled_at
+                        terminate = terminate or t - settled_at >= linger
+                    else:
+                        settled_at = None
                 if step % snap_every == 0 or terminate:
                     state_f.write(json.dumps(self._snapshot(t, bp, bv), separators=(",", ":")) + "\n")
                 if terminate:
@@ -468,8 +535,7 @@ class Simulation:
                         self.avoid_reason[i] = reason
                     if mode not in ("avoidance", "trim") and mode != self.mode[i]:
                         self.emit(t, "maneuver_command", self.ids[i],
-                                  {"mode": mode, "objective": (self.mission.label(self.grp[i], self.objs[i].get("type"))
-                                                               if self.mission else self.objs[i].get("type"))})
+                                  {"mode": mode, "objective": (self._group_behavior(i) or {}).get("kind", self.objs[i].get("type"))})
                     if mode not in ("avoidance", "trim"):
                         self.mode[i] = mode
                     an = float(np.linalg.norm(a_cmd))
@@ -550,21 +616,21 @@ class Simulation:
                 reach = 0.5 * spec["acceleration_g"] * G0 * spec["powered_duration_s"] ** 2 * self.doc["fire_range_fraction"]
                 if tracks is None:
                     tracks = self.sensors.known_others(self.fac[i], t)
-                best, room = None, 0
+                best = None
                 primary = self.mission.engage_target(self.grp[i]) if self.mission else None
                 for j, p, _v in tracks:
                     d = float(np.linalg.norm(p - self.P[i]))
                     if d > reach or self.integrity[j] <= self.doc["assumed_dead_integrity"]:
                         continue
                     aimed = sum(1 for f, tg in zip(self.swarm.faction, self.swarm.target) if f == self.fac[i] and tg == j)
-                    free = int(self.doc["max_missiles_in_flight_per_target"]) - aimed
+                    enough = aimed >= self.doc["max_missiles_in_flight_per_target"] * self.toughness[j]
                     key = (j != primary, d)                     # the group's primary target first, then nearest
-                    if free > 0 and (best is None or key < best[2]):
-                        best, room = (d, j, key), free
+                    if not enough and (best is None or key < best[2]):
+                        best = (d, j, key)
                 if best is None:
                     continue
                 f = float(self.fire_f[i])                       # damaged ships fire from fewer tubes
-                n = min(math.ceil(eng["salvo_size"] * f), math.ceil(bat["tubes"] * f), bat["magazine"], room)
+                n = min(math.ceil(min(eng["salvo_size"] or bat["tubes"], bat["tubes"]) * f), bat["magazine"])
                 for _ in range(n):
                     mid = self.swarm.launch(t, self.ids[i], self.fac[i], i, best[1], self.P[i], self.V[i],
                                             eng["missile"], spec, self.doc["ballistic_expiry_s"])
@@ -596,18 +662,21 @@ class Simulation:
         for d in det:
             k = d["ship_index"]
             before = float(self.integrity[k])
-            self.integrity[k] = before * (1.0 - d["damage"])
+            damage = 1.0 - (1.0 - d["damage"]) ** (1.0 / self.toughness[k])     # n x as tough: n such hits do what one would
+            self.integrity[k] = before * (1.0 - damage)
             self._apply_damage(k)
             self.stats["detonated"] += 1
             self.emit(d["t"], "detonation", d["missile_id"], {
                 "launcher_id": d["launcher_id"], "target_id": self.ids[k], "range_m": round(d["range_m"], 3),
-                "damage": round(d["damage"], 6), "integrity_before": round(before, 6),
+                "damage": round(damage, 6), "integrity_before": round(before, 6),
                 "integrity_after": round(float(self.integrity[k]), 6), "position_m": _r(d["position_m"], 1),
                 "missile_class": d["missile_class"]})
             if not self.destroyed[k] and self.integrity[k] <= self.doc["destroyed_integrity"]:
                 self.destroyed[k] = True
                 self.emit(d["t"], "ship_destroyed", self.ids[k], {
                     "integrity": round(float(self.integrity[k]), 6), "by_launcher": d["launcher_id"]})
+            elif not self.destroyed[k] and self.integrity[k] <= self.doc.get("break_off_integrity", 0.0):
+                self._break_off(k, d["t"])
         for e in expired:
             self.stats["expired"] += 1
             self.emit(e["t"], "missile_expired", e["missile_id"], {"launcher_id": e["launcher_id"]})

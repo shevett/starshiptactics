@@ -38,6 +38,47 @@
   #perf.hidden { display: none; }
   .modal .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px 14px; min-width: 300px; max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 30px #000a; }
   .modal .mh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: var(--hi); }
+  .cols { display: grid; grid-template-columns: auto auto; gap: 0 34px; align-items: start; }
+  .cols h3 { margin: 2px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .cols .sub { margin: 4px 0 0 7px; padding-left: 12px; border-left: 1px solid var(--line); }
+  .cols .sub label { align-items: baseline; padding: 3px 0; }
+  .cols .sub small { display: block; color: var(--dim); font-size: 10.5px; }
+  .cols .sub.off { opacity: .4; pointer-events: none; }
+  /* the welcome banners: the look of the landing page */
+  #tour { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+  #tour.hidden { display: none; }
+  #tour .shade { position: absolute; inset: 0; background: #02040a66; }
+  #tour svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #tour .beam { stroke: #4fd8e8; stroke-width: 2; fill: none; stroke-dasharray: 7 5; animation: beam .9s linear infinite; }
+  #tour .halo { stroke: #4fd8e8; stroke-width: 2; fill: none; animation: halo 1.4s ease-in-out infinite alternate; }
+  @keyframes beam { to { stroke-dashoffset: -12; } }
+  @keyframes halo { from { opacity: .35; } to { opacity: 1; } }
+  #tour .bn { position: absolute; width: min(400px, calc(100vw - 24px)); pointer-events: auto; overflow: hidden; color: #e4ecf8; padding: 18px 20px 14px;
+    border: 1px solid rgba(79, 216, 232, .55); border-radius: 8px; box-shadow: 0 0 0 1px #000a, 0 16px 50px rgba(31, 122, 201, .45), 0 0 60px rgba(79, 216, 232, .14);
+    font: 14px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(1px 1px at 23px 41px, #fff, transparent) 0 0 / 190px 130px, radial-gradient(1px 1px at 131px 97px, #cfe4ff, transparent) 0 0 / 190px 130px,
+      radial-gradient(1.5px 1.5px at 67px 23px, #ffe9c9, transparent) 0 0 / 230px 170px,
+      linear-gradient(rgba(79, 216, 232, .06) 1px, transparent 1px) 0 0 / 100% 36px, linear-gradient(90deg, rgba(79, 216, 232, .06) 1px, transparent 1px) 0 0 / 36px 100%,
+      radial-gradient(120% 90% at 50% 125%, rgba(52, 132, 214, .55), rgba(12, 32, 66, .3) 50%, transparent 75%), #060a14; }
+  #tour .bn.big { width: min(560px, calc(100vw - 24px)); padding: 30px 34px 20px; font-size: 15px; }
+  #tour .bn::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%); animation: glint 7s ease-in-out infinite;
+    background: linear-gradient(105deg, transparent 42%, rgba(190, 236, 255, .14) 50%, transparent 58%); }
+  @keyframes glint { 0%, 40% { transform: translateX(-100%); } 75%, 100% { transform: translateX(100%); } }
+  #tour h2 { margin: 0 0 8px; color: #fff; font: 700 15px/1.25 "Orbitron", "Eurostile", "Bank Gothic", "Microgramma", "Square 721", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: .1em; text-transform: uppercase; text-shadow: 0 0 20px rgba(140, 200, 255, .7); }
+  #tour .big h2 { font-size: 25px; margin-bottom: 14px; }
+  #tour .big h2::after { content: ""; display: block; height: 2px; margin-top: 12px; background: linear-gradient(90deg, #4fd8e8 0, #4fd8e8 70px, rgba(79, 216, 232, .22) 70px, transparent); }
+  #tour p { margin: 0 0 10px; color: #c5d2e6; }
+  #tour a { color: #7dd3fc; }
+  #tour .foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  #tour .foot span { color: #8496b0; font: 11px ui-monospace, monospace; }
+  #tour .go { margin-left: auto; padding: 6px 18px; color: #fff; background: rgba(79, 216, 232, .16); border-color: #4fd8e8; }
+  #tour .go:hover { background: rgba(79, 216, 232, .32); }
+  #tour .hide { padding: 4px 0; background: none; border: 0; color: #8496b0; font-size: 11px; text-decoration: underline; }
+  #tour .hide:hover { color: #e4ecf8; }
+  #tour .x { position: absolute; top: 8px; right: 8px; z-index: 1; padding: 2px 7px; background: none; border-color: transparent; }
+  @media (prefers-reduced-motion: reduce) { #tour *, #tour .bn::after { animation: none !important; } }
+  @media (max-width: 620px) { .cols { grid-template-columns: 1fr; gap: 14px; } }
   #fleet { max-height: 340px; overflow-y: auto; }
   #fleet .fac { display: flex; justify-content: space-between; margin: 6px 0 2px; font-weight: 600; }
   #fleet .ship { padding: 2px 2px 3px; cursor: pointer; border-radius: 2px; }
@@ -68,7 +109,7 @@
 
 <div id="plot">
   <canvas id="cv"></canvas>
-  <div id="tip">drag: pan · wheel: zoom · click: select · space: play/pause · ←/→: step</div>
+  <div id="tip">drag: pan · wheel or ↑/↓: zoom · click: select · space: play/pause · ←/→: step</div>
   <div id="load">
     <div id="drop">
       <b>Load a simulation run</b><br><br>
@@ -121,11 +162,15 @@
 </aside>
 
 
+<div id="tour" class="hidden"></div>
 <pre id="perf" class="hidden"></pre>
 <pre id="bench" class="hidden"></pre>
 <div id="optModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Display options">
   <div class="card">
     <div class="mh"><b>Display options</b><button id="optClose" title="close (Esc)">✕</button></div>
+    <div class="cols">
+    <div>
+    <h3>On the map</h3>
     <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">Vector horizon
       <select id="horizon"></select>
     </div>
@@ -144,6 +189,22 @@
     <label><input type="checkbox" id="oGrid" checked> grid</label>
     <label><input type="checkbox" id="oTruth"> truth ghosts in faction view</label>
     <label><input type="checkbox" id="oPerf"> frame timing readout</label>
+    </div>
+    <div>
+    <h3>Event captions</h3>
+    <label><input type="checkbox" id="oStory" checked> show captions over ships</label>
+    <div class="sub" id="capSet">
+      <label><input type="checkbox" id="cHyper" checked> <span>hyperspace<small>arrivals, departures, footprints</small></span></label>
+      <label><input type="checkbox" id="cSense" checked> <span>sensors<small>contact, contact lost</small></span></label>
+      <label><input type="checkbox" id="cMove" checked> <span>movement and orders<small>accelerating, changeover, engaging, withdrawing</small></span></label>
+      <label><input type="checkbox" id="cDone" checked> <span>arrivals on station<small>made orbit, holding position</small></span></label>
+      <label><input type="checkbox" id="cFire" checked> <span>combat<small>salvos away, hits</small></span></label>
+      <label><input type="checkbox" id="cLoss" checked> <span>losses<small>crippled, destroyed</small></span></label>
+    </div>
+    <h3 style="margin-top:16px">Help</h3>
+    <button id="tourBtn">Show the welcome tour</button>
+    </div>
+    </div>
   </div>
 </div>
 
@@ -179,6 +240,9 @@ async function loadFromUrl(run) {
   const missiles = await fetch(new URL("missiles.jsonl", base)).then(r => r.ok ? r.text() : "").catch(() => "");   // optional
   init(JSON.parse(meta), parseJsonl(state), parseJsonl(events), parseJsonl(missiles));
   const q = new URLSearchParams(location.search); if (q.get("t")) seek(+q.get("t")); if (q.get("fit")) fitShips(); if (q.get("sys")) fitSystem();
+  if (q.get("speed") && !q.get("bench")) { P.speed = +q.get("speed"); $("speed").value = P.speed; }      // a link can open a run at a moment, playing
+  if (q.get("play")) P.playing = true;
+  offerTour();
   if (q.get("bench")) { if (q.get("speed")) P.speed = +q.get("speed"); if (q.get("zoom")) V.scale *= +q.get("zoom"); P.playing = true; const r = await bench(+q.get("bench")); r.speed = P.speed; r.scale = V.scale; $("bench").textContent = "BENCH " + JSON.stringify(r); $("bench").classList.remove("hidden"); console.log("BENCH " + JSON.stringify(r)); }      // ?t=seconds opens at that time
 }
 async function loadFromFiles(list) {
@@ -191,6 +255,7 @@ async function loadFromFiles(list) {
   const [m, s, e] = await Promise.all(need.map(n => by[n].text()));
   const ms = by["missiles.jsonl"] ? await by["missiles.jsonl"].text() : "";
   init(JSON.parse(m), parseJsonl(s), parseJsonl(e), parseJsonl(ms));
+  offerTour();
 }
 function setMsg(m, err) { $("loadmsg").textContent = m; $("loadmsg").className = err ? "err" : ""; }
 $("files").onchange = e => loadFromFiles([...e.target.files]).catch(x => setMsg(String(x), true));
@@ -226,6 +291,7 @@ function init(meta, rows, events, missileRows) {
         tEnd: t[n - 1], trailCache: {},
         flash: events.filter(e => e.type === "avoidance_maneuver" || e.type === "objective_complete" || e.type === "detonation") };
   D.groups = {}; for (const s of D.ships) (D.groups[s.meta.group] = D.groups[s.meta.group] || []).push(s);
+  buildOrbits(); buildStory(); TAGS.length = 0;
   $("scn").textContent = `${meta.scenario_id} · seed ${meta.random_seed} · ${D.ships.length} ships · ${meta.warnings.length} config warning(s)`;
   buildControls(); buildEvents(); buildFleet(); $("load").classList.add("hidden");
   P.t = 0; fitShips(); resize();
@@ -236,6 +302,121 @@ function init(meta, rows, events, missileRows) {
     V.scale = 2.7 * rmax / Math.min(cv.clientWidth, cv.clientHeight);
   }
   requestAnimationFrame(frame);
+}
+
+// When each ship is riding an orbit: from the moment it made it (objective_complete, transit_to_orbit) until it next
+// thrusts, is destroyed or leaves. A parked ship moves slowly (a high orbit takes most of a day), so the map says so.
+function buildOrbits() {
+  for (const s of D.ships) s.orbits = [];
+  for (const e of D.events) {
+    if (e.type !== "objective_complete" || !e.data || e.data.objective !== "transit_to_orbit") continue;
+    const s = D.byId[e.actor_id]; if (!s || !s.orbits) continue;
+    // stored accelerations include gravity, so "thrusts" means well beyond what the orbit itself takes (v^2 / r)
+    const pull = (e.data.circular_speed_m_s || e.data.speed_m_s || 0) ** 2 / (e.data.radius_m || 1), limit = 3 * pull + 1;
+    let t1 = Infinity;
+    for (let k = rowIndex(e.t) + 1; k < D.n; k++)
+      if (Math.hypot(s.acc[3 * k], s.acc[3 * k + 1], s.acc[3 * k + 2]) > limit || s.dead[k] || s.gone[k]) { t1 = D.t[k]; break; }
+    s.orbits.push({ t0: e.t, t1, body: e.data.body, r: e.data.radius_m });
+  }
+}
+function orbitOf(s, t) { if (s.orbits) for (const o of s.orbits) if (t >= o.t0 && t < o.t1) return o; return null; }
+
+// The story of the run: the few events worth a caption, in plain words, with ones that happen together folded into
+// one ("Sensor contact · 4 ships"). Each has the ship it is shown over. Sorted by time.
+// which checkbox in Display options governs each kind of caption
+const STORY_BOX = { hyper: "cHyper", footprint: "cHyper", contact: "cSense", move: "cMove", done: "cDone", fire: "cFire", hit: "cFire", kill: "cLoss" };
+const CHANGEOVER_MIN_S = 60;       // braking after at least this long speeding up is a changeover; less is only trimming the approach
+const STORY_COL = { hyper: "#c58bff", footprint: "#ffb547", contact: "#ffb547", done: "#7bf0a5", fire: "#ff9f43", hit: "#ff9f43", kill: "#ff5a4f" };
+function buildStory() {
+  const out = [], open = {}, ships = n => `${n} ship${n > 1 ? "s" : ""}`;
+  const live = (list, t) => { for (const s of list || []) { const st = stateAtRaw(s, t); if (!st.dead && !st.gone) return s.id; } return list && list[0] ? list[0].id : null; };
+  const add = (key, gap, t, id, kind, words) => {              // events with one key, no more than `gap` s apart, make one caption
+    const g = open[key];
+    if (g && t - g.last <= gap) { g.n++; g.last = t; g.text = words(g.n); return; }
+    if (!id || !D.byId[id]) return;
+    out.push(open[key] = { t, last: t, n: 1, id, kind, text: words(1) });
+  };
+  const groupOf = id => (D.byId[id] && D.byId[id].meta.group) || id;
+  const t0 = D.t[0], burn = {};                                // burn: ship -> when it began speeding up
+  for (const e of D.events) {
+    const d = e.data || {}, t = e.t, a = e.actor_id;
+    switch (e.type) {
+      case "hyper_arrival": add("ha:" + groupOf(a), 30, t, a, "hyper", n => n > 1 ? `Hyper translation · ${ships(n)}` : "Hyper translation"); break;
+      case "under_way": add("uw:" + groupOf(a), 30, t, a, "move", () => "Accelerating"); break;
+      case "maneuver_command":                                   // turned over to brake for its destination
+        if (d.mode === "brake") { if (t - burn[a] >= CHANGEOVER_MIN_S) add("co:" + groupOf(a), 30, t, a, "move", n => n > 1 ? `Changeover · ${ships(n)}` : "Changeover"); delete burn[a]; }
+        else if (d.mode === "accelerate") { if (burn[a] === undefined) burn[a] = t; }
+        else delete burn[a];
+        break;
+      case "hyper_departure": add("hd:" + groupOf(a), 60, t, a, "hyper", n => n > 1 ? `Hyper translation · ${ships(n)} away` : "Hyper translation · away"); break;
+      case "hyper_footprint": add("hf:" + d.faction, 30, t, d.observer_id, "footprint", n => `Hyper footprint · ${ships(n)}`); break;
+      case "contact_gained": add("cg:" + d.faction, 120, t, d.observer_id, "contact", n => `Sensor contact · ${ships(n)}`); break;
+      case "contact_lost": add("cl:" + d.faction, 120, t, live(D.ships.filter(s => s.meta.faction === d.faction), t), "contact", n => `Contact lost · ${ships(n)}`); break;
+      case "mission_changed": {
+        const group = D.groups[a] || [], was = d.previous, now = d.behavior;
+        let text = null;
+        if (now === "engage") text = was === "engage" ? null : "Moving to engage";
+        else if (now === "withdraw") text = group.some(s => orbitOf(s, t) || orbitOf(s, t - 1)) ? "Breaking orbit · withdrawing" : "Withdrawing";
+        else if (now === "objective") text = was === "engage" ? "Breaking off pursuit" : was === "withdraw" ? "Resuming mission" : null;
+        else if (now) text = String(now).replace(/_/g, " ");
+        if (text) add("mc:" + a + ":" + t, 0, t, live(group, t), "move", () => text);
+        break;
+      }
+      case "objective_complete": {
+        if (t <= t0) break;                                      // where a ship starts is not news
+        const words = { transit_to_orbit: "Made orbit", transit_to_point: "On station", hold_position: "Holding position", transit_to_hyper_limit: "At the hyper limit" }[d.objective];
+        if (words) add("oc:" + groupOf(a) + d.objective, 60, t, a, "done", n => n > 1 ? `${words} · ${ships(n)}` : words);
+        break;
+      }
+      case "missile_launch": add("ml:" + groupOf(a), 5, t, a, "fire", n => `Salvo away · ${n} missile${n > 1 ? "s" : ""}`); break;
+      case "detonation": if (d.damage > 0) add("dt:" + d.target_id, 10, t, d.target_id, "hit", n => n > 1 ? `Hit · ${n} times` : "Hit"); break;
+      case "break_off": add("bo:" + groupOf(a), 30, t, a, "kill", n => n > 1 ? `Crippled · ${ships(n)} breaking off` : "Crippled · breaking off"); break;
+      case "ship_destroyed": add("sd:" + a, 0, t, a, "kill", () => "Destroyed"); break;
+    }
+  }
+  D.story = out.sort((x, y) => x.t - y.t);
+}
+// Captions on the map just now. One appears over its ship as playback passes its moment, rides along with the ship,
+// and fades after a few seconds of playing (it waits while playback is paused, so it can be read).
+const TAGS = [], STORY_LIFE = 5.0, STORY_AT_ONCE = 8;
+function spawnStory(from, to) {                                  // captions whose moment lies in (from, to]
+  const s = D.story; let lo = 0, hi = s.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (s[mid].t <= from) lo = mid + 1; else hi = mid; }
+  let end = lo; while (end < s.length && s[end].t <= to) end++;
+  for (let i = Math.max(lo, end - STORY_AT_ONCE); i < end; i++) TAGS.push({ ...s[i], age: 0 });
+  if (TAGS.length > 3 * STORY_AT_ONCE) TAGS.splice(0, TAGS.length - 3 * STORY_AT_ONCE);
+}
+function ageStory(dt) { for (let i = TAGS.length - 1; i >= 0; i--) if ((TAGS[i].age += dt) > STORY_LIFE) TAGS.splice(i, 1); }
+function drawStory(W, H) {
+  if (!TAGS.length || !$("oStory").checked) return;
+  const persp = $("persp").value, placed = [];
+  ctx.font = "11px ui-monospace, monospace"; ctx.textBaseline = "middle";
+  for (const g of TAGS) {
+    if (STORY_BOX[g.kind] && !$(STORY_BOX[g.kind]).checked) continue;
+    const o = D.byId[g.id]; if (!o || (persp !== "truth" && o.meta.faction !== persp)) continue;
+    const p = stateAt(o, P.t).p, [sx, sy] = toScr(p[0], p[1]);
+    const off = sx < 0 || sx > W || sy < 0 || sy > H;            // its ship is out of view: caption at the nearest edge, with its name
+    const text = off ? `${o.meta.group.replace(/^(red|blue)_/, "")} · ${g.text}` : g.text;
+    const u = g.age / STORY_LIFE;
+    const alpha = Math.min(1, g.age / 0.2) * Math.min(1, (1 - u) / 0.3);
+    const col = STORY_COL[g.kind] || factionColor(o.meta.faction), w = ctx.measureText(text).width + 14, h = 18;
+    const x = Math.min(Math.max(sx + 12, 6), W - w - 6), base = Math.min(Math.max(sy - 42 - 8 * u, 22), H - h - 30);
+    let y = base;                                              // clear of the captions already placed: step up, then down
+    const hits = yy => placed.some(r => x < r[0] + r[2] + 4 && r[0] < x + w + 4 && yy < r[1] + h + 3 && r[1] < yy + h + 3);
+    for (let i = 1; hits(y) && i < 24; i++) { const up = base - 21 * i; y = up >= 22 ? up : base + 21 * (i - Math.floor((base - 22) / 21)); }
+    placed.push([x, y, w]);
+    if (!off && g.age < 0.9) {                                   // a ring opens on the ship as the caption appears
+      ctx.globalAlpha = 1 - g.age / 0.9; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(sx, sy, 9 + 30 * g.age / 0.9, 0, 7); ctx.stroke(); ctx.lineWidth = 1;
+    }
+    ctx.globalAlpha = alpha * 0.55;
+    if (!off) { ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(sx + 4, sy - 5); ctx.lineTo(x + 5, y + h); ctx.stroke(); }
+    ctx.globalAlpha = alpha * 0.94; ctx.fillStyle = "#050d12"; ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = alpha; ctx.strokeStyle = col; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.fillStyle = col; ctx.fillRect(x, y, 3, h);
+    ctx.fillStyle = "#eaf6ff"; ctx.fillText(text, x + 9, y + h / 2 + 0.5);
+  }
+  ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic";
 }
 
 function rowIndex(t) {           // last row with t[k] <= t
@@ -320,12 +501,12 @@ function buildEvents() {
 $("evSensor").onchange = () => D && buildEvents();
 $("evMissile").onchange = () => D && buildEvents();
 
-function seek(t) { P.t = Math.min(Math.max(0, t), D.tEnd); $("scrub").value = P.t; }
+function seek(t) { P.t = Math.min(Math.max(0, t), D.tEnd); $("scrub").value = P.t; TAGS.length = 0; }
 $("play").onclick = () => { if (!D) return; if (P.t >= D.tEnd) seek(0); P.playing = !P.playing; };
 $("back10").onclick = () => D && seek(P.t - 10);
 $("fwd10").onclick = () => D && seek(P.t + 10);
 $("speed").onchange = e => P.speed = +e.target.value;
-$("scrub").oninput = e => { P.t = +e.target.value; };
+$("scrub").oninput = e => { P.t = +e.target.value; TAGS.length = 0; };
 $("follow").onchange = e => { V.follow = e.target.value; stopAutofit(); };
 $("fitShips").onclick = () => fitShips();
 $("fitSys").onclick = () => fitSystem();
@@ -334,6 +515,11 @@ addEventListener("keydown", e => {
   if (e.code === "Space") { e.preventDefault(); $("play").click(); }
   if (e.code === "ArrowRight") seek(P.t + (e.shiftKey ? 600 : 10));
   if (e.code === "ArrowLeft") seek(P.t - (e.shiftKey ? 600 : 10));
+  if (e.code === "ArrowUp" || e.code === "ArrowDown") {         // zoom about the middle of the map
+    e.preventDefault();
+    const k = e.code === "ArrowUp" ? 0.8 : 1.25;
+    if (V.autofit) V.fitZoom = Math.min(1e4, Math.max(0.05, V.fitZoom * k)); else V.scale *= k;
+  }
 });
 
 
@@ -347,6 +533,82 @@ addEventListener("keydown", e => {
   if (e.code === "Escape") openOpts(false);
   if (e.key === "o" && D && e.target.tagName !== "SELECT" && e.target.tagName !== "INPUT") openOpts(optModal.classList.contains("hidden"));
 });
+
+// what the browser remembers (storage can be blocked: then nothing is remembered, and nothing breaks)
+const remember = (k, v) => { try { localStorage.setItem("starship." + k, JSON.stringify(v)); } catch (e) { } };
+const recall = k => { try { return JSON.parse(localStorage.getItem("starship." + k)); } catch (e) { return null; } };
+
+// caption checkboxes: one for all of them and one per group, kept from visit to visit
+{
+  const ids = ["oStory", ...new Set(Object.values(STORY_BOX))], saved = recall("captions") || {};
+  const sync = () => $("capSet").classList.toggle("off", !$("oStory").checked);
+  for (const id of ids) {
+    if (id in saved) $(id).checked = !!saved[id];
+    $(id).onchange = () => { remember("captions", Object.fromEntries(ids.map(x => [x, $(x).checked]))); sync(); };
+  }
+  sync();
+}
+
+// ---------------------------------------------------------------- welcome tour
+// A few banners on opening a run, each pointing at a control. Closing them (x, Esc) is for this visit; finishing the tour or
+// "Hide all banners" is remembered for this run. A link that starts playing (play=1) goes straight to the action.
+const TOUR = [
+  { big: true, title: "Welcome to Starship Tactics", html: () => `<p>Fleet combat, simulated. Every ship here flies by Newtonian physics, fights by its doctrine, and starts from a defined scenario. Nothing is scripted: the battle is whatever follows from those three.</p>
+      <p>Watch it unfold, move through time, and look closely at any ship.</p>
+      <p>Scenario details are on its launch card at <a href="${/^runs\//.test(tourRun()) ? "../" : "https://starshiptactics.pbwgames.com/"}">starshiptactics.pbwgames.com</a>.</p>` },
+  { at: "optBtn", side: "left", title: "View options", html: () => "<p>Click here to change your view options: what the map draws, and which events get a caption.</p>" },
+  { at: "tip", side: "below", title: "Getting around", html: () => "<p>Use the scroll wheel or the ↑ and ↓ keys to change scale, and drag with the mouse to move the map. This line lists the controls.</p>" },
+  { at: "play", side: "above", title: "Begin", html: () => "<p>Click Play to start the simulation. The slider beside it jumps to any moment.</p>" },
+];
+let tourStep = -1;
+const tourRun = () => (new URLSearchParams(location.search).get("run") || (D && D.meta.scenario_id) || "").replace(/\/$/, "");
+function endTour(hideForRun) {
+  if (tourStep < 0) return;
+  tourStep = -1; $("tour").classList.add("hidden"); $("tour").innerHTML = "";
+  if (hideForRun) remember("tour.hidden", { ...recall("tour.hidden"), [tourRun()]: true });
+}
+function offerTour() {                                           // called when a run has loaded
+  const q = new URLSearchParams(location.search);
+  if (q.get("play") || q.get("bench") || (recall("tour.hidden") || {})[tourRun()]) return;
+  showTour(0);
+}
+function showTour(k) {
+  tourStep = k;
+  const s = TOUR[k], last = k === TOUR.length - 1, el = $("tour");
+  el.classList.remove("hidden");
+  el.innerHTML = `<div class="shade"></div><svg aria-hidden="true"></svg><div class="bn${s.big ? " big" : ""}" role="dialog" aria-label="${s.title}">
+    <button class="x" title="close for now (Esc)">✕</button><h2>${s.title}</h2>${s.html()}
+    <div class="foot"><button class="hide">Hide all banners for this run</button><button class="go">${last ? "Got it" : "Next"}</button><span>${k + 1}/${TOUR.length}</span></div></div>`;
+  el.querySelector(".x").onclick = () => endTour(false);
+  el.querySelector(".hide").onclick = () => endTour(true);
+  el.querySelector(".go").onclick = () => last ? endTour(true) : showTour(k + 1);
+  if (s.at) $(s.at).scrollIntoView({ block: "nearest" });
+  placeTour();
+  el.querySelector(".go").focus({ preventScroll: true });
+}
+function placeTour() {
+  if (tourStep < 0) return;
+  const s = TOUR[tourStep], bn = $("tour").querySelector(".bn"), svg = $("tour").querySelector("svg"), W = innerWidth, H = innerHeight, w = bn.offsetWidth, h = bn.offsetHeight;
+  const put = (x, y) => { x = Math.max(12, Math.min(x, W - w - 12)); y = Math.max(12, Math.min(y, H - h - 12)); bn.style.left = x + "px"; bn.style.top = y + "px"; return [x, y]; };
+  if (!s.at) { put((W - w) / 2, (H - h) / 2 - 20); return; }
+  const r = $(s.at).getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, gap = 74;
+  let side = s.side;
+  if (side === "left" && r.left - gap - w < 12) side = cy < H / 2 ? "below" : "above";      // no room beside it on a narrow screen
+  const [x, y] = side === "left" ? put(r.left - gap - w, cy - h / 2 + 30) : side === "below" ? put(cx - w / 2, r.bottom + gap) : put(cx - w / 2 + 120, r.top - gap - h);
+  const clampTo = (v, a, b) => Math.max(a, Math.min(v, b));
+  const from = side === "left" ? [x + w, clampTo(cy, y + 20, y + h - 20)] : side === "below" ? [clampTo(cx, x + 30, x + w - 30), y] : [clampTo(cx, x + 30, x + w - 30), y + h];
+  const to = side === "left" ? [r.left - 10, cy] : side === "below" ? [cx, r.bottom + 10] : [cx, r.top - 10];
+  const a = Math.atan2(to[1] - from[1], to[0] - from[0]), tip = d => `${to[0] - 13 * Math.cos(a + d)},${to[1] - 13 * Math.sin(a + d)}`;
+  $("tour").querySelector(".shade").style.cssText = `left:${r.left - 5}px;top:${r.top - 5}px;right:auto;bottom:auto;width:${r.width + 10}px;height:${r.height + 10}px;background:none;border-radius:5px;box-shadow:0 0 0 9999px #02040a66`;   // all dimmed but the control
+  svg.innerHTML = `<rect class="halo" x="${r.left - 5}" y="${r.top - 5}" width="${r.width + 10}" height="${r.height + 10}" rx="5"/>
+    <path class="beam" d="M${from} L${to}"/><polygon points="${to} ${tip(0.45)} ${tip(-0.45)}" fill="#4fd8e8"/>`;
+}
+addEventListener("resize", placeTour);
+$("tour").addEventListener("keydown", e => { if (e.code !== "Escape") e.stopPropagation(); });     // space and enter press the banner's button, not Play
+addEventListener("keydown", e => { if (e.code === "Escape") endTour(false); });
+$("tourBtn").onclick = () => { openOpts(false); showTour(0); };
+$("play").addEventListener("click", () => endTour(tourStep === TOUR.length - 1));                   // doing what a banner says is as good as reading it
+$("optBtn").addEventListener("click", () => { if (tourStep === 1) showTour(2); });                    // the next banner waits behind the options
 
 // ---------------------------------------------------------------- view geometry
 function followPos(t) {
@@ -460,6 +722,11 @@ function drawGrid(W, H) {
   for (let x = Math.ceil(x0 / step) * step; x < x1; x += step) { const [sx] = toScr(x, 0); ctx.fillText(gl(x), sx + 3, H - 4); }
   for (let y = Math.ceil(y0 / step) * step; y < y1; y += step) { const [, sy] = toScr(0, y); ctx.fillText(gl(y), 3, sy - 3); }
 }
+function glyphWreck(x, y, color, size) {
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.moveTo(x - size, y - size); ctx.lineTo(x + size, y + size); ctx.moveTo(x + size, y - size); ctx.lineTo(x - size, y + size);
+  ctx.stroke(); ctx.lineWidth = 1;
+}
 function glyphShip(x, y, fwd, color, hollow, size) {
   const ang = fwd ? Math.atan2(-fwd[1], fwd[0]) : 0;
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
@@ -545,6 +812,19 @@ function draw() {
     if (V.selected === b.id) { ctx.strokeStyle = css("--hi"); ctx.beginPath(); ctx.arc(sx, sy, rpx + 5, 0, 7); ctx.stroke(); }
   }
 
+  // the orbits ships are riding: one faint ring per body, radius and side
+  const rings = {};
+  for (const s of D.ships) {
+    const ob = orbitOf(s, P.t); if (!ob || !D.byId[ob.body]) continue;
+    if (persp !== "truth" && s.meta.faction !== persp) continue;
+    rings[ob.body + ":" + Math.round(ob.r / 1e4) + ":" + s.meta.faction] = [ob, s.meta.faction];
+  }
+  for (const [ob, fac] of Object.values(rings)) {
+    const p = stateAt(D.byId[ob.body], P.t).p, [bx, by] = toScr(p[0], p[1]), r = ob.r / V.scale;
+    if (r < 6 || r > 20 * Math.max(W, H)) continue;
+    ctx.strokeStyle = factionColor(fac) + "55"; ctx.setLineDash([3, 5]); ctx.beginPath(); arcVisible(bx, by, r, W, H); ctx.stroke(); ctx.setLineDash([]);
+  }
+
   // ships
   const groupDrawn = {}, fv = frameVel(P.t);
   const sel = V.selected && D.byId[V.selected];
@@ -586,16 +866,21 @@ function draw() {
       if (r > 3) { ctx.strokeStyle = col + "55"; ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.stroke(); }
       if (r > 14 && V.selected === s.id && $("oLabels").checked) { ctx.fillStyle = col + "aa"; ctx.fillText(`min separation ${fmtDist(D.meta.min_ship_separation_m)}`, sx + r * 0.71 + 3, sy + r * 0.71 + 10); }
     }
-    ctx.globalAlpha = st.gone ? 0.25 : st.dead ? 0.7 : 0.3 + 0.7 * st.integ;   // damaged ships fade; hulks are hollow
-    glyphShip(sx, sy, st.fwd, col, st.dead, 7);
+    ctx.globalAlpha = st.gone ? 0.25 : st.dead ? 0.8 : 0.3 + 0.7 * st.integ;   // damaged ships fade; a wreck is a cross
+    if (st.dead) glyphWreck(sx, sy, col, 5); else glyphShip(sx, sy, st.fwd, col, false, 7);
     ctx.globalAlpha = 1;
     if (V.selected === s.id) { ctx.strokeStyle = css("--hi"); ctx.beginPath(); ctx.arc(sx, sy, 12, 0, 7); ctx.stroke(); }
     if ($("oLabels").checked) {
       const g = s.meta.group; ctx.fillStyle = col;
       const spread = V.scale < 2e4;    // when zoomed in show each ship; otherwise one label per group
       const dmg = st.dead ? " ✕ destroyed" : st.pending ? " (in hyper)" : st.gone ? " (departed)" : st.integ < 0.9995 ? ` ▮${st.integ.toFixed(2)}` : "";
-      if (spread) ctx.fillText(s.id.replace(/^.*_group-/, g + " #") + dmg, sx + 10, sy + 4);
-      else if (!groupDrawn[g]) { groupDrawn[g] = 1; ctx.fillText(`${g} ×${D.groups[g].length}`, sx + 10, sy - 8); }
+      const parked = !st.dead && !st.gone && orbitOf(s, P.t) ? " · in orbit" : "";
+      if (spread) ctx.fillText(s.id.replace(/^.*_group-/, g + " #") + dmg + parked, sx + 10, sy + 4);
+      else if (!groupDrawn[g]) {
+        groupDrawn[g] = 1;
+        const n = D.groups[g].filter(x => orbitOf(x, P.t)).length;
+        ctx.fillText(`${g} ×${D.groups[g].length}` + (n === D.groups[g].length ? " · in orbit" : n ? ` · ${n} in orbit` : ""), sx + 10, sy - 8);
+      }
     }
   }
 
@@ -619,7 +904,8 @@ function draw() {
       if (r > 6 && r < 20 * Math.max(W, H)) {
         ctx.strokeStyle = css("--warn"); ctx.setLineDash([8, 4]); ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
-        circleLabel(sx, sy, r, `MISSILE ENVELOPE · powered reach ${fmtDist(env.powered_range_m)} (${env.missile}, ${env.acceleration_g.toLocaleString()} g × ${env.powered_duration_s} s; burnout ${(env.burnout_speed_m_s / C * 100).toFixed(1)}% c)`, css("--warn"));
+        const text = `missiles ${fmtDist(env.powered_range_m)}`;     // under the ring, clear of ship names; details are in the Selected panel
+        ctx.fillStyle = css("--warn"); ctx.fillText(text, sx - ctx.measureText(text).width / 2, sy + r + 13);
       }
     }
     const hl = D.meta.hyper_limit_m;
@@ -632,6 +918,7 @@ function draw() {
   }
 
   drawMissiles(W);
+  drawStory(W, H);
 
   // recent event flashes (last ~1.5 real seconds of playback, at least 20 sim seconds)
   const flash = Math.max(20, P.speed * 1.5);
@@ -708,6 +995,9 @@ function updateInfo() {
   const o = D.byId[V.selected], st = stateAt(o, P.t), rows = [["id", o.id], ["kind", o.kind + (o.meta.type ? " / " + o.meta.type : "")]];
   if (o.kind === "ship") rows.push(["faction / class", `${o.meta.faction} / ${o.meta.class}`],
     ["accel", (Math.hypot(...st.a) / 9.80665).toFixed(1) + " g"], ["integrity", st.integ.toFixed(3) + (st.integ < 1 ? "  (1 = undamaged)" : "")]);
+  const env = o.kind === "ship" && o.meta.missile_envelope;
+  if (env) rows.push(["missile", env.missile.replace(/_/g, " ")], ["missile reach", `${fmtDist(env.powered_range_m)} powered`],
+    ["missile drive", `${env.acceleration_g.toLocaleString()} g × ${env.powered_duration_s} s`], ["burnout speed", (env.burnout_speed_m_s / C * 100).toFixed(1) + "% c"]);
   rows.push(["position", `${fmtDist(st.p[0])}, ${fmtDist(st.p[1])}, ${fmtDist(st.p[2])}`],
     ["speed", fmtVel(st.v)], ["dist. to Sun", fmtDist(Math.hypot(...st.p))]);
   if (o.kind === "ship") {
@@ -763,7 +1053,9 @@ function updateFleet() {
       const brg = (Math.atan2(st.v[1], st.v[0]) * 180 / Math.PI + 360) % 360;
       const el = Math.asin(Math.max(-1, Math.min(1, st.v[2] * 1e-3 / (sp || 1)))) * 180 / Math.PI;
       const f = (x, d, w) => x.toFixed(d).padStart(w, " ");
-      w.kin.textContent = `a:${f(g, 1, 5)}g · v:${f(sp, 3, 10)}km/s · h:${String(Math.round(brg) % 360).padStart(3, "0")}° ${(el < 0 ? "-" : "+") + String(Math.round(Math.abs(el))).padStart(2, "0")}°`;
+      const ob = !st.dead && orbitOf(s, P.t);
+      w.kin.textContent = ob ? `in orbit · ${ob.body} · ${Math.round(ob.r / 1e3).toLocaleString()} km`
+        : `a:${f(g, 1, 5)}g · v:${f(sp, 3, 10)}km/s · h:${String(Math.round(brg) % 360).padStart(3, "0")}° ${(el < 0 ? "-" : "+") + String(Math.round(Math.abs(el))).padStart(2, "0")}°`;
     }
     w.r.className = "ship" + (st.dead ? " dead" : st.gone ? " gone" : "") + (V.selected === s.id ? " sel" : "");
     w.r.title = `${s.id} · ${s.meta.class} · integrity ${st.integ.toFixed(3)}${st.pending ? " · not yet arrived" : st.gone ? " · departed via hyper limit" : ""}`;
@@ -799,7 +1091,11 @@ let last = performance.now();
 function frame(now) {
   const dt = (now - last) / 1000; last = now;
   if (D) {
-    if (P.playing) { P.t += dt * P.speed; if (P.t >= D.tEnd) { P.t = D.tEnd; P.playing = false; } $("scrub").value = P.t; }
+    if (P.playing) {
+      const before = P.t;
+      P.t += dt * P.speed; if (P.t >= D.tEnd) { P.t = D.tEnd; P.playing = false; } $("scrub").value = P.t;
+      ageStory(dt); spawnStory(before <= D.t[0] ? -Infinity : before, P.t);
+    }
     $("play").textContent = P.playing ? "⏸ Pause" : "▶ Play"; $("play").classList.toggle("on", P.playing);
     $("clock").textContent = fmtClock(P.t) + "  ·  " + P.speed + "×";
     PERF.run("draw", draw); PERF.run("strip", drawStrip); PERF.run("info", updateInfo); PERF.run("fleet", updateFleet);

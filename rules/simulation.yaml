@@ -28,6 +28,7 @@ simulation:
     body_path_segments: 16
     orbit_radius_tolerance_frac: 0.005  # transit_to_orbit is 'complete' when the semi-major axis is within this fraction of the target radius
     orbit_eccentricity_tolerance: 0.005 # ...and the eccentricity of the orbit it is actually on is below this
+    orbit_group_wait_s: 600         # ships at the orbit wait this long for the rest of their group, then burn into it without them
     default_orbit_slot_spacing_km: 1000 # along-track spacing of ships sharing an orbit (placement and insertion)
     velocity_gain_time_s: 10.0     # guidance velocity-tracking time constant
 

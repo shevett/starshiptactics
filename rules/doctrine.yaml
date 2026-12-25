@@ -9,12 +9,17 @@ doctrine:
     maintain_formation_by_default: true
 
     # PLACEHOLDER tuning values for fire_at_will (engineering defaults, not canon; see docs/OPEN_QUESTIONS.md)
-    salvo_size: 10                 # missiles per battery per salvo (capped by tubes and magazine)
+    salvo_size: all                # missiles per battery per salvo: all = every launcher it has, or a number to hold back to
     salvo_interval_s: 30           # minimum time between salvos from one battery (also >= battery cycle time)
     fire_range_fraction: 0.8       # fire when a hostile track is inside this fraction of the missile's powered reach
     ballistic_expiry_s: 120        # a missile that has burned out is removed this long after burnout if unspent
-    max_missiles_in_flight_per_target: 20   # hold fire on a target while this many of the faction's missiles are already aimed at it
+    max_missiles_in_flight_per_target: 40   # start no new salvo at a target while this many of the faction's missiles are already
+                                   # aimed at it, x the target's toughness (below). A salvo is never cut short to fit.
+    toughness_reference_mass_kg: 8.0e8      # a ship of this mass takes a warhead's damage as listed. Toughness = mass / this: a ship
+                                   # twice as heavy needs twice the hits for the same harm. (No mass_kg on the class = 1.)
     destroyed_integrity: 0.05      # PLACEHOLDER: at or below this a ship is a dead hulk (no thrust, steering or fire; drifts on its momentum)
+    break_off_integrity: 0.3       # PLACEHOLDER: a ship beaten down to this drops its orders and its group and runs for the hyper
+                                   # limit alone, whatever the rest do. 0 = never
     assumed_dead_integrity: 0.05   # stop targeting ships at or below this integrity (assumes perfect, instant battle damage assessment)
 
   # Partial damage: how much of its capability a ship keeps at a given hull integrity (1 = undamaged). Each curve is a

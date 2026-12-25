@@ -20,6 +20,7 @@ for an editor UI.
 scenario:
   sensors:
     detection_range_km: 10000000       # optional; omitted = every ship is detectable at any range
+    hyper_arrivals_anywhere: true     # optional; every side notices a hyperspace arrival at once, at any range
 
 units:
   - group: blue_defenders
@@ -106,6 +107,21 @@ and no group is mid-engagement or mid-withdrawal. Destroyed ships (hulks) and de
 finish by getting home: defenders re-form their orbit, attackers settle into the orbit they came for. (A group that
 returns to an orbit it started in re-forms it in its original order and spacing.) `incursion01` and `incursion02` use it.
 
+Add `linger_s` to it to run on for that many seconds after everything has settled, so a replay ends with the ships
+riding their orbits instead of stopping on the second the last one arrives (a high orbit takes most of a day, and a
+ship that has just made it looks like it is drifting). If anything stirs in that time, the wait starts over.
+
+    termination:
+      - type: all_objectives_complete
+        linger_s: 2700
+
+## Crippled ships
+
+A ship beaten down to `doctrine.engagement.break_off_integrity` (placeholder 0.3) gives up its orders and leaves its group:
+event `break_off`, and from then on it runs for the hyper limit alone, on the quickest heading that keeps clear of the
+hostiles its side can see. It still shoots at what comes in range. The rest of the group carries on without it. This is
+the one decision a ship makes for itself, and it applies to every side. Set it to 0 to switch it off.
+
 ## Output events
 
 `contact_gained`, `contact_lost` (actor `faction:<id>`), `posture_changed` and `mission_changed` (actor = group id).
@@ -116,6 +132,8 @@ behaviour is active. The report (`python3 -m simulator report <scenario id>`) li
 
 ## Limits (placeholders and known gaps)
 
+- `sensors.hyper_arrivals_anywhere` emits a `hyper_footprint` event for each other faction (where, when, nearest
+  observer). It is a sighting, not a contact: there is no track to steer or fire on, and no reaction can use it yet.
 - Detection is one range (`sensors.detection_range_km`); per-class sensors and line of sight come later.
 - Posture is relative-motion based: a stationary target that the group closes on is `closing` from its own view.
 - The escape plan ignores gravity, assumes hostiles never change course or accelerate, and treats the group as one point.

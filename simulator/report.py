@@ -236,6 +236,8 @@ def build(run_dir):
             if (e["t"], e["data"].get("group")) not in seen_contact:                 # one line for a group arriving together
                 seen_contact.add((e["t"], e["data"].get("group")))
                 moments.append({"t": e["t"], "label": f"{e['data'].get('group') or e['actor_id']} arrives from hyperspace", "kind": "depart"})
+        elif e["type"] == "break_off":
+            moments.append({"t": e["t"], "label": f"{e['actor_id']} crippled, breaks off for the hyper limit", "kind": "depart"})
         elif e["type"] == "hyper_departure":
             moments.append({"t": e["t"], "label": f"{e['actor_id']} departs via the hyper limit", "kind": "depart"})
         elif e["type"] == "mission_changed":

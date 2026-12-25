@@ -29,7 +29,16 @@ class Publish(unittest.TestCase):
             card = json.loads((run / "card.json").read_text())
             self.assertEqual((card["title"], card["summary"], card["scenario"]), ("Tea & <cakes>", "A quiet one.", "t"))
             self.assertEqual([(s["faction"], s["ships"]) for s in card["sides"]], [("red", 1), ("blue", 2)])
+            # the files the run was made from are copied beside it, and shown on a page of their own
+            self.assertEqual(card["files"], len(json.loads((run / "metadata.json").read_text())["source_file_sha256"]))
+            self.assertEqual((run / "source" / "t.yaml").read_bytes(), scen.read_bytes())
+            self.assertEqual((run / "source" / "classes" / "ships.yaml").read_bytes(), (REPO / "classes" / "ships.yaml").read_bytes())
+            files = (run / "files.html").read_text()
+            self.assertIn("classes/ships.yaml", files)
+            self.assertIn("Tea &amp; &lt;cakes&gt;", files)
+            self.assertNotIn("{{", files)
             page = (root / "index.html").read_text()
+            self.assertIn('href="runs/t/files.html"', page)
             self.assertIn("Tea &amp; &lt;cakes&gt;", page)          # scenario text cannot inject markup
             self.assertNotIn("<cakes>", page)
             self.assertIn('href="viewer/?run=runs/t"', page)
@@ -66,6 +75,27 @@ class Publish(unittest.TestCase):
             for line in site.copy_commands():
                 self.assertNotIn("--delete", line)
             self.assertIn("--dry-run", site.copy_commands()[0])
+
+    def test_a_file_changed_since_the_run_is_not_shown_as_its_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths.set_work(Path(d) / "work")
+            run, dest = Path(d) / "run", Path(d) / "out"
+            good, edited = Path(d) / "a.yaml", Path(d) / "b.yaml"
+            good.write_text("# <script>alert(1)</script>\nkey: value  # note\n")
+            edited.write_text("now: different\n")
+            import hashlib
+            meta = {"scenario_id": "x", "source_file_sha256": {"rules/a.yaml": hashlib.sha256(good.read_bytes()).hexdigest(),
+                                                               "rules/b.yaml": hashlib.sha256(b"as it was").hexdigest()}}
+            dest.mkdir()
+            n, absent = site.write_sources(dest, meta, {"rules/a.yaml": good, "rules/b.yaml": edited}, "T")
+            self.assertEqual((n, absent), (1, ["rules/b.yaml"]))
+            self.assertFalse((dest / "source" / "rules" / "b.yaml").exists())
+            page = (dest / "files.html").read_text()
+            self.assertIn("&lt;script&gt;", page)
+            self.assertNotIn("<script>", page)
+            self.assertIn("<b>key</b>: value <i> # note</i>", page)
+            self.assertIn("2 lines", page)
+            self.assertIn("Not shown", page)
 
     def test_a_scenario_without_a_title_uses_its_id_and_leading_comment(self):
         with tempfile.TemporaryDirectory() as d:

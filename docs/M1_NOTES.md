@@ -61,7 +61,7 @@ Scenario syntax (per group; default is `hold_fire`):
 engagement:
   mode: fire_at_will          # or hold_fire
   missile: standard_nuclear   # must be carried by the ship class; only nuclear warheads are implemented
-  salvo_size: 10              # optional; default from rules/doctrine.yaml
+  salvo_size: all             # optional: all (every launcher) or a number; default from rules/doctrine.yaml
 ```
 
 - **Flight:** launched from the ship's position and velocity; burns at the class acceleration for `powered_duration_s`
@@ -70,14 +70,16 @@ engagement:
   it coasts. Gravity on missiles is ignored. A missile that has not detonated is removed
   `ballistic_expiry_s` after burnout.
 - **Detonation and damage:** at the point of closest approach, if within `damage_radius_km` (1 km) of a hostile ship:
-  `damage = max_damage x (1 - range / damage_radius)`, `integrity *= (1 - damage)` (`max_damage` 0.5). Integrity is
+  `damage = max_damage x (1 - range / damage_radius)`, `integrity *= (1 - damage) ^ (1 / toughness)`
+  (`max_damage` 0.5). Toughness is the ship's mass over `toughness_reference_mass_kg` (800,000 t), so a ship twice as heavy
+  needs twice the hits; the `damage` in a `detonation` event is what the ship actually lost. Integrity is
   1.0 undamaged, approaching 0 at complete structural failure. It is recorded in `state.jsonl`, `detonation`
   events and `metadata.json`, but does NOT yet change any ship capability (mapping damage to capability is open).
   Closest approach is solved exactly within each step because closing speeds are millions of m/s.
-- **Firing (`rules/doctrine.yaml`, all PLACEHOLDERS):** each ready battery fires `salvo_size` (capped by tubes,
-  magazine and room) at the nearest hostile track inside `fire_range_fraction` (0.8) of the missile's powered reach,
+- **Firing (`rules/doctrine.yaml`, all PLACEHOLDERS):** each ready battery fires `salvo_size` (default `all`: every
+  launcher; fewer when damaged or low on missiles) at the nearest hostile track inside `fire_range_fraction` (0.8) of the missile's powered reach,
   at most every `salvo_interval_s` (30 s, and >= the battery cycle time). A target is skipped while
-  `max_missiles_in_flight_per_target` (20) are already aimed at it, or once its integrity is <=
+  `max_missiles_in_flight_per_target` (40) x its toughness are already aimed at it (a salvo is never cut short to fit), or once its integrity is <=
   `assumed_dead_integrity` (0.05, using true integrity, i.e. perfect battle damage assessment).
 - **Output:** `missiles.jsonl` (in-flight missiles every `missile_output_interval_s`, default 2 s) and events
   `missile_launch`, `missile_burnout`, `detonation`, `missile_expired`. The viewer draws missiles, detonation

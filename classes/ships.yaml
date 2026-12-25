@@ -155,6 +155,58 @@ classes:
         lac_bays: 100
         lac_type: "Shrike-class light attack craft"     # from the narrative text
 
+  # Source: Honorverse wiki "Prince Consort class" (heavy cruiser, Star Kingdom of Manticore, 1851 PD), pasted by the user.
+  # The Crusader below is its flagship variant. Assumption: tons are metric tons.
+  prince_consort:
+    role: heavy_cruiser
+    dimensions:
+      length_m: 487
+      beam_m: 59
+      height_m: 49            # the source gives 'draught'
+    mass_kg: 2.465e8          # 246,500 tons
+
+    crew: {total: 856}
+
+    propulsion:
+      max_acceleration_g: 409.7        # the source's normal acceleration; the simulator treats this as the hard limit
+      emergency_acceleration_g: 512.1  # source's stated maximum; not used by the simulator yet
+      primary_thrust_axis: longitudinal
+      reverse_primary_thrust: false
+      lateral_primary_thrust: false
+      rotational_acceleration_deg_s2: null
+    power: {reactors: 2, type: "Isler/Buckley GM-series fusion"}
+
+    defenses:
+      geometry:
+        wedge: {dorsal: strong, ventral: strong}     # PLACEHOLDER (copied from the other classes; not in the source)
+        sidewalls: {port: weaker, starboard: weaker}
+        vulnerable_arcs: {bow: true, stern: true}
+
+    sensors: {}
+    communications: {}
+
+    weapons:
+      missile_batteries:
+        - id: main_broadside
+          tubes: 20                    # all launchers: 8 in each broadside, 2 at each end (counted like the Reliant's 52)
+          cycle_time_s: 12             # PLACEHOLDER (carried over from the generic class; not in the source)
+          compatible_missiles:
+            - standard_nuclear         # stand-in for the Mk13 anti-ship missile, whose performance is not yet defined
+            - xray_laser
+          magazine_capacity: 300       # Mk13 anti-ship missiles
+      energy_reference:                # not simulated; per broadside / per end
+        lasers: {broadside: 3, chase: 1}
+        grasers: {broadside: 2, chase: 0}
+      point_defense_reference:         # not simulated
+        countermissile_launchers: {broadside: 5, chase: 3}
+        point_defense_lasers: {broadside: 4, chase: 2}
+        countermissile_magazine: 976   # Mk21 countermissiles
+        ew_drones: 12                  # Mk15
+    auxiliary_craft_reference:         # not simulated
+      - {count: 2, model: "Hawk-class pinnace"}
+      - {count: 1, model: "Albatross-class shuttle"}
+      - {count: 4, model: "Dakota-class cutter"}
+
   # Source: Honorverse wiki "Crusader class" (heavy cruiser, Star Kingdom of Manticore, 1851 PD), pasted by the user.
   # Assumption: tons are metric tons.
   crusader:

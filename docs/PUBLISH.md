@@ -23,6 +23,7 @@ tuning it changes nothing on the site, and publishing it thirty times still leav
         index.html banner.png       the landing page
         viewer/index.html           the viewer, copied from viewer/ in the checkout
         runs/<name>/                metadata.json state.jsonl events.jsonl missiles.jsonl report.html card.json
+        runs/<name>/files.html      the files the run was made from, to read; source/ holds them as they are
     <work>/publish.target           one line, host:directory/ — where the site goes (or $STARSHIP_PUBLISH_TO)
     simulator/site/index.html       the landing page's template (design, wording); simulator/site/banner.png
 
@@ -30,6 +31,23 @@ tuning it changes nothing on the site, and publishing it thirty times still leav
 `scenario:` in its file; without them, the id and the comment at the top of the file), the two sides, how long it
 ran, missiles fired, and losses and withdrawals, all taken from the run. Runs are listed newest first. Changing a
 title or summary changes the scenario file, so the next publish re-runs the simulation.
+
+## The scenario files page
+
+Each run's card has a "Scenario files" button. The page behind it shows the files the run was made from, grouped as
+scenario, system, ships and missiles, and rules: exactly the files named in the run's own record (`metadata.json`,
+`source_file_sha256`), copied when it is published. They are per run, so a later change to `classes/ships.yaml` does
+not alter what an earlier run is shown to have used. A file that no longer matches the run's record (possible only
+with `--no-run`) is left out and named. The files go up as they are, comments included.
+
+## The viewer on the site
+
+The replay shows short captions over the ships as things happen ("Hyper translation · 3 ships", "Accelerating",
+"Sensor contact · 4 ships", "Breaking orbit · withdrawing", "Breaking off pursuit", "Made orbit"), folded together when
+several ships do the same thing at once; each rides with its ship and fades after a few seconds of playing. A ship
+that has made orbit is labelled so, and its orbit is drawn as a faint ring. "Changeover" marks a ship turning over to
+brake for its destination. Captions can be turned off, all together or by group, under Display options. Opening a run shows a short welcome tour; a visitor can hide it for that run, or bring it back from Display options, and
+the browser remembers these choices. A link can open a run at a moment and playing (which skips the tour): `viewer/?run=runs/<name>&t=13585&speed=60&play=1`.
 
 ## Removing a run from the server
 
@@ -41,4 +59,5 @@ never delete, so until that is run the old folder stays reachable by its address
 Any server that serves files will do. `state.jsonl` is several megabytes of text and compresses well; with Apache:
 
     AddType application/x-ndjson .jsonl
+    AddType text/plain .yaml
     AddOutputFilterByType DEFLATE application/x-ndjson application/json text/html

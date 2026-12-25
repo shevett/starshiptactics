@@ -273,9 +273,9 @@ def _parse_engagement(spec, cls, missiles, where, doctrine):
     if probs:
         raise ValueError("; ".join(probs))
     salvo = spec.get("salvo_size", (doctrine.get("doctrine", {}).get("engagement") or {}).get("salvo_size"))
-    if not isinstance(salvo, int) or salvo < 1:
-        raise ValueError(f"{where}.salvo_size: must be an integer >= 1 (or set doctrine.engagement.salvo_size)")
-    out["salvo_size"] = salvo
+    if salvo != "all" and (not isinstance(salvo, int) or isinstance(salvo, bool) or salvo < 1):
+        raise ValueError(f"{where}.salvo_size: must be all or an integer >= 1 (or set doctrine.engagement.salvo_size)")
+    out["salvo_size"] = None if salvo == "all" else salvo        # None = every launcher
     return out
 
 
@@ -553,10 +553,13 @@ def load_config(scenario_path, root=None):
                                    default=defaults.get("snapshot_interval_s"))
     cfg.start_time_s = _num(sc, "start_time_s", "scenario", problems, default=0.0)
     sens = sc.get("sensors") or {}
-    if not isinstance(sens, dict) or set(sens) - {"detection_range_km"}:
-        problems.append("scenario.sensors: expected {detection_range_km: N}")
-    elif sens.get("detection_range_km") is not None:
-        _num(sens, "detection_range_km", "scenario.sensors", problems, positive=True)
+    if not isinstance(sens, dict) or set(sens) - {"detection_range_km", "hyper_arrivals_anywhere"}:
+        problems.append("scenario.sensors: expected {detection_range_km: N, hyper_arrivals_anywhere: true/false}")
+    else:
+        if sens.get("detection_range_km") is not None:
+            _num(sens, "detection_range_km", "scenario.sensors", problems, positive=True)
+        if not isinstance(sens.get("hyper_arrivals_anywhere", False), bool):
+            problems.append("scenario.sensors.hyper_arrivals_anywhere: must be true or false")
     cfg.phase_strategy = sc.get("orbital_phase_strategy", simd.get("orbit_initialization", {}).get("phase_strategy", "random"))
     if cfg.phase_strategy not in ("random", "zero"):
         problems.append(f"scenario.orbital_phase_strategy: must be 'random' or 'zero', got {cfg.phase_strategy!r}")
@@ -693,6 +696,9 @@ def load_config(scenario_path, root=None):
     for t in sc_doc.get("termination") or [{"type": "duration_reached"}]:
         if t.get("type") not in TERMINATIONS:
             problems.append(f"termination: unknown type {t.get('type')!r}")
+        if "linger_s" in t and (t.get("type") != "all_objectives_complete" or isinstance(t["linger_s"], bool)
+                                or not isinstance(t["linger_s"], (int, float)) or t["linger_s"] < 0):
+            problems.append("termination: linger_s is a number of seconds >= 0, on all_objectives_complete only")
         cfg.terminations.append(t)
 
     if problems:

@@ -1,5 +1,6 @@
 import argparse
 import http.server
+import json
 import sys
 from pathlib import Path
 
@@ -92,7 +93,11 @@ def publish_cmd(args):
                 print(f"{sid}: {why}; running the simulation")
                 simulate(args.scenario, args.root, quiet=True)
             title, summary = site._words(paths.scenario_file(args.scenario), sid)
-            dest = site.publish(run, name or sid, title, summary)
+            sources = {k: (cfg.root / k if (cfg.root / k).is_file() else cfg.scenario_path) for k in cfg.file_hashes}
+            dest = site.publish(run, name or sid, title, summary, sources=sources)
+            left_out = json.loads((dest / "card.json").read_text()).get("files_changed")
+            if left_out:
+                print(f"warning: changed since the run, so not shown on its files page: {', '.join(left_out)}", file=sys.stderr)
             size = sum(f.stat().st_size for f in dest.iterdir()) / 1e6
             print(f"Published {sid} as '{dest.name}' ({size:.1f} MB) -> {dest}/")
         else:

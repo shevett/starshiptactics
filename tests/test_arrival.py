@@ -9,6 +9,7 @@ from PIL import Image
 from simulator.config import load_config
 from simulator.engine import Simulation
 from simulator.errors import ConfigError
+from simulator.sensors.lightdelay import History, SensorNet
 from simulator.render import wireframe, shot, shotlist
 from simulator.render.interp import Run
 
@@ -42,6 +43,31 @@ class Arrival(unittest.TestCase):
             self.assertFalse(after.get("pending") or after.get("departed"))
             self.assertAlmostEqual(before["position_m"][0], 8.0e11)         # held at the arrival point
             self.assertAlmostEqual(after["position_m"][0], 8.0e11 - 1.0e6 * 5, delta=1.0e3)   # then 5 s at 1000 km/s
+
+    def test_a_hyper_arrival_can_be_noticed_at_any_range(self):
+        far = [unit("a", "red", count=2, pos=(8.0e8, 0, 0), objective={"type": "coast"}, arrival=ARRIVE),
+               unit("b", "blue", pos=(9.0e8, 0, 0), objective={"type": "coast"})]
+        for on in (True, False):
+            with tempfile.TemporaryDirectory() as d:
+                _, _, ev = run(d, far, sensors={"detection_range_km": 1.0e6, "hyper_arrivals_anywhere": on})
+                seen = [(e["t"], e["data"]["faction"], e["data"]["target_id"], e["data"]["observer_id"]) for e in ev if e["type"] == "hyper_footprint"]
+                self.assertEqual(seen, [(45.0, "blue", "a-001", "b-001"), (45.0, "blue", "a-002", "b-001")] if on else [])
+                self.assertFalse([e for e in ev if e["type"] == "contact_gained"])       # a sighting, not a contact
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ConfigError):
+                load_config(write_scenario(d, scenario={"sensors": {"hyper_arrivals_anywhere": "yes"}}, units=far), REPO)
+
+    def test_a_hulk_senses_nothing_but_can_be_seen(self):
+        ids, events = ["r", "b"], []
+        pos = np.array([[0.0, 0, 0], [1.0e9, 0, 0]])
+        h = History(1, 2, 1.0, pos, np.zeros((2, 3)))
+        h.record(0, pos, np.zeros((2, 3)))
+        net = SensorNet(h, ids, ["red", "blue"], ["red", "blue"], 10, lambda t, kind, actor, data: events.append((kind, data["faction"])))
+        net.destroyed = np.array([True, False])
+        net.update(0.0, pos)
+        net.hyper_footprint(0.0, 1, pos)
+        self.assertEqual([e for e in events if e[0] != "sensor_observation_generated" and e[0] != "sensor_observation_received"],
+                         [("contact_gained", "blue")])
 
     def test_render_states_around_an_arrival(self):
         with tempfile.TemporaryDirectory() as d:
@@ -125,6 +151,24 @@ class Arrival(unittest.TestCase):
                     load_config(write_scenario(d, units=[unit("a", arrival=bad)]), REPO)
             cfg = load_config(write_scenario(d, units=[unit("a", pos=(1.0e8, 0, 0), arrival=ARRIVE)]), REPO)
             self.assertTrue(any("inside the hyper limit" in w for w in cfg.warnings))
+
+
+class Ending(unittest.TestCase):
+    def test_a_run_can_linger_after_everything_has_settled(self):
+        parked = {"group": "a", "faction": "red", "class": "battlecruiser", "count": 1, "orbit": {"body": "earth", "altitude_km": 20000},
+                  "objective": {"type": "transit_to_orbit", "body": "earth", "altitude_km": 20000}}
+        ends = {}
+        for linger in (None, 40):
+            term = {"type": "all_objectives_complete", **({} if linger is None else {"linger_s": linger})}
+            with tempfile.TemporaryDirectory() as d:
+                cfg = load_config(write_scenario(d, scenario={"duration_s": 300}, units=[parked], termination=[term]), REPO)
+                Simulation(cfg).run(Path(d) / "o")
+                ends[linger] = json.loads((Path(d) / "o" / "metadata.json").read_text())["end_time_s"]
+        self.assertEqual(ends[40] - ends[None], 40.0)              # the same ending, held for the time asked
+        for bad in ([{"type": "all_objectives_complete", "linger_s": -1}], [{"type": "duration_reached", "linger_s": 5}]):
+            with tempfile.TemporaryDirectory() as d:
+                with self.assertRaises(ConfigError):
+                    load_config(write_scenario(d, units=[parked], termination=bad), REPO)
 
 
 if __name__ == "__main__":

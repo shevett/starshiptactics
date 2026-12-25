@@ -1,0 +1,163 @@
+# Peltin system static environment definition (fictional; bodies sized after the Solar System)
+# Epoch-independent: scenarios choose or randomize orbital phase / true anomaly.
+# Units:
+#   mass_kg: kilograms
+#   radius_km: mean radius in kilometers
+#   mu_km3_s2: standard gravitational parameter, km^3/s^2
+#   semi_major_axis_km: orbital semi-major axis, kilometers
+#   orbital_period_days: sidereal orbital period, Earth days
+#
+# The star is a hot F5V: 1.33 solar masses, about 3.6 times the Sun's light. Orbits are the Solar System's stretched by
+# about 1.9 (the square root of the light), adjusted to leave room round the giant; periods follow from the star's mass.
+# The second planet is a gas giant in the temperate zone (it would have formed farther out and moved in).
+# Hyper limit: 24.20 light-minutes (435 million km, 2.91 AU). Alpha and Beta are inside it, the rest outside.
+#
+# This is intentionally a major-body simulation set, not a catalog of every
+# known minor planet or moon. Additional bodies can be added using the same schema.
+
+system:
+  id: peltin_system
+  name: Peltin
+  coordinate_frame: heliocentric_ecliptic_J2000
+  position_policy: scenario_defined_or_randomized_phase
+  gravity_model:
+    type: n_body
+    include_all_defined_bodies: true
+    softening_km: 0.0
+
+# Optional fictional FTL boundary around the star (SPEC section 21). One of:
+#   radius_km: <km>    light_minutes: <light-minutes>    rule: spectral_class_linear
+# spectral_class_linear follows David Weber's Honorverse table: G0 = 22.00 light-minutes, minus 0.44 per
+# sub-class step toward cooler stars (Sol, G2V -> 21.12; K0 -> 17.60; M0 -> 13.20; M9 -> 9.24). The star's
+# spectral_class is read from the body below. Defined for classes F, G, K and M.
+hyper_limit:
+  rule: spectral_class_linear
+  baseline_class: G0
+  baseline_light_minutes: 22.0
+  step_light_minutes: 0.44
+
+bodies:
+  sun:
+    type: star
+    spectral_class: F5V
+    parent: null
+    mass_kg: 2.64467e30
+    radius_km: 1015700
+    mu_km3_s2: 1.76507545e+11
+
+  peltin_alpha:
+    type: planet
+    parent: sun
+    mass_kg: 3.3011e23
+    radius_km: 2439.7
+    mu_km3_s2: 22031.86855
+    orbit: {semi_major_axis_km: 110702000, eccentricity: 0.08, inclination_deg: 3.1, orbital_period_days: 201.613}
+
+  peltin_beta:            # the gas giant: the system's major planet, Jupiter-sized
+    type: planet
+    parent: sun
+    mass_kg: 1.8982e27
+    radius_km: 69911
+    mu_km3_s2: 1.266865349e8
+    orbit: {semi_major_axis_km: 284236000, eccentricity: 0.02, inclination_deg: 0.0, orbital_period_days: 829.177}
+
+  delilah:
+    type: moon
+    parent: peltin_beta
+    mass_kg: 8.9319e22
+    radius_km: 1821.6
+    mu_km3_s2: 5959.916
+    orbit: {semi_major_axis_km: 421700, eccentricity: 0.0041, inclination_deg: 0.05, orbital_period_days: 1.769}
+
+  dagon:
+    type: moon
+    parent: peltin_beta
+    mass_kg: 4.7998e22
+    radius_km: 1560.8
+    mu_km3_s2: 3202.739
+    orbit: {semi_major_axis_km: 671034, eccentricity: 0.0094, inclination_deg: 0.47, orbital_period_days: 3.551}
+
+  samson:                 # the industrial centre: Beta's largest moon, and what the system is worth taking for
+    type: moon
+    parent: peltin_beta
+    mass_kg: 1.4819e23
+    radius_km: 2634.1
+    mu_km3_s2: 9887.834
+    orbit: {semi_major_axis_km: 1070412, eccentricity: 0.0013, inclination_deg: 0.2, orbital_period_days: 7.155}
+
+  manoah:
+    type: moon
+    parent: peltin_beta
+    mass_kg: 1.0759e23
+    radius_km: 2410.3
+    mu_km3_s2: 7179.289
+    orbit: {semi_major_axis_km: 1882709, eccentricity: 0.0074, inclination_deg: 0.19, orbital_period_days: 16.689}
+
+  peltin_gamma:
+    type: planet
+    parent: sun
+    mass_kg: 5.97237e24
+    radius_km: 6371.0
+    mu_km3_s2: 398600.435436
+    orbit: {semi_major_axis_km: 478713000, eccentricity: 0.0167, inclination_deg: 1.2, orbital_period_days: 1812.996}
+
+  secundus:
+    type: moon
+    parent: peltin_gamma
+    mass_kg: 7.342e22
+    radius_km: 1737.4
+    mu_km3_s2: 4902.800066
+    orbit: {semi_major_axis_km: 384400, eccentricity: 0.0549, inclination_deg: 5.145, orbital_period_days: 27.321661}
+
+  peltin_delta:
+    type: planet
+    parent: sun
+    mass_kg: 6.4171e23
+    radius_km: 3389.5
+    mu_km3_s2: 42828.375214
+    orbit: {semi_major_axis_km: 777909000, eccentricity: 0.05, inclination_deg: 1.85, orbital_period_days: 3755.585}
+
+  fido:
+    type: moon
+    parent: peltin_delta
+    mass_kg: 1.0659e16
+    radius_km: 11.2667
+    mu_km3_s2: 0.0007112
+    orbit: {semi_major_axis_km: 9376, eccentricity: 0.0151, inclination_deg: 1.093, orbital_period_days: 0.31891}
+
+  spot:
+    type: moon
+    parent: peltin_delta
+    mass_kg: 1.4762e15
+    radius_km: 6.2
+    mu_km3_s2: 0.0000985
+    orbit: {semi_major_axis_km: 23463, eccentricity: 0.0002, inclination_deg: 0.93, orbital_period_days: 1.26244}
+
+  peltin_epsilon:         # Saturn-sized
+    type: planet
+    parent: sun
+    mass_kg: 5.6834e26
+    radius_km: 58232
+    mu_km3_s2: 3.7931187e7
+    orbit: {semi_major_axis_km: 1481019000, eccentricity: 0.0489, inclination_deg: 1.303, orbital_period_days: 9864.584}
+
+  peltin_zeta:
+    type: planet
+    parent: sun
+    mass_kg: 8.6810e25
+    radius_km: 25362
+    mu_km3_s2: 5.793939e6
+    orbit: {semi_major_axis_km: 2991957000, eccentricity: 0.0457, inclination_deg: 0.772, orbital_period_days: 28327.639}
+
+  moe:
+    type: moon
+    parent: peltin_zeta
+    mass_kg: 2.14e22
+    radius_km: 1353.4
+    mu_km3_s2: 1427.6
+    orbit: {semi_major_axis_km: 354759, eccentricity: 1.6e-05, inclination_deg: 156.865, orbital_period_days: 6.383}
+
+simulation_defaults:
+  phase_strategy: random
+  include_gravity_from_types: [star, planet, moon, dwarf_planet, asteroid]
+  gravity_acceleration_cutoff_m_s2: 0.0
